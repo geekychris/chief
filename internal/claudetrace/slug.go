@@ -52,10 +52,10 @@ func SessionsDir(cwd string) (string, error) {
 
 // Session is one Claude Code session file.
 type Session struct {
-	ID       string    `json:"id"`        // filename without .jsonl (the session UUID)
-	Path     string    `json:"path"`      // absolute path to the .jsonl
-	Size     int64     `json:"size"`      // bytes
-	Modified time.Time `json:"modified"`  // file mtime
+	ID       string    `json:"id"`       // filename without .jsonl (the session UUID)
+	Path     string    `json:"path"`     // absolute path to the .jsonl
+	Size     int64     `json:"size"`     // bytes
+	Modified time.Time `json:"modified"` // file mtime
 }
 
 // ListSessions returns all *.jsonl session files under

@@ -82,11 +82,11 @@ func appendOne(path string, events []store.Event) ([]int64, error) {
 	var written []int64
 	for _, e := range events {
 		if err := enc.Encode(struct {
-			ID        int64     `json:"id"`
-			Ts        time.Time `json:"ts"`
-			ProjectID string    `json:"project_id,omitempty"`
-			SessionID string    `json:"session_id,omitempty"`
-			Kind      string    `json:"kind"`
+			ID        int64           `json:"id"`
+			Ts        time.Time       `json:"ts"`
+			ProjectID string          `json:"project_id,omitempty"`
+			SessionID string          `json:"session_id,omitempty"`
+			Kind      string          `json:"kind"`
 			Payload   json.RawMessage `json:"payload,omitempty"`
 		}{
 			ID: e.ID, Ts: e.Ts, ProjectID: e.ProjectID, SessionID: e.SessionID,

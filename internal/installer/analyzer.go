@@ -32,10 +32,10 @@ const AnalyzerCLI = "ct"
 // command output (git + go build + optionally wails) so the UI can display it.
 type InstallResult struct {
 	OK         bool     `json:"ok"`
-	CLIPath    string   `json:"cli_path,omitempty"`      // absolute path to the installed binary
-	AppPath    string   `json:"app_path,omitempty"`      // .app bundle path if built
+	CLIPath    string   `json:"cli_path,omitempty"` // absolute path to the installed binary
+	AppPath    string   `json:"app_path,omitempty"` // .app bundle path if built
 	Log        string   `json:"log"`
-	Steps      []string `json:"steps"`                    // one entry per command run
+	Steps      []string `json:"steps"` // one entry per command run
 	DurationMS int64    `json:"duration_ms"`
 	Error      string   `json:"error,omitempty"`
 }

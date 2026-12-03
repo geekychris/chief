@@ -4,8 +4,9 @@
 // operations Chief needs (list surfaces, send prompt).
 //
 // Verified against cmux v2 as of 2026-09-13. Verb inventory used here:
-//   cmux list-panels --json           → discover surfaces
-//   cmux send --surface <ref> <text>  → inject a prompt into a surface
+//
+//	cmux list-panels --json           → discover surfaces
+//	cmux send --surface <ref> <text>  → inject a prompt into a surface
 package cmux
 
 import (
@@ -40,17 +41,17 @@ type Client struct {
 
 // Surface is one cmux terminal surface (a pane inside a workspace).
 type Surface struct {
-	Ref              string // e.g. "surface:51" — pass this to Send
-	Title            string
-	CWD              string // resolved cwd (falls back to requested_working_directory)
-	Type             string // "terminal", ...
-	Focused          bool
-	IsClaude         bool   // resume_binding.kind == "claude"
-	ClaudeSessionID  string // resume_binding.checkpoint_id when IsClaude
-	WorkspaceRef     string // hint for launching new sessions in same workspace
-	Launcher         string // resume_binding.launch_command.launcher — "claude"/"codex"/...
-	PaneRef          string
-	AgentName        string // resume_binding.name — "Claude Code" etc.
+	Ref             string // e.g. "surface:51" — pass this to Send
+	Title           string
+	CWD             string // resolved cwd (falls back to requested_working_directory)
+	Type            string // "terminal", ...
+	Focused         bool
+	IsClaude        bool   // resume_binding.kind == "claude"
+	ClaudeSessionID string // resume_binding.checkpoint_id when IsClaude
+	WorkspaceRef    string // hint for launching new sessions in same workspace
+	Launcher        string // resume_binding.launch_command.launcher — "claude"/"codex"/...
+	PaneRef         string
+	AgentName       string // resume_binding.name — "Claude Code" etc.
 }
 
 // listPanelsEnvelope matches the top-level shape of `cmux list-panels --json`.
@@ -59,21 +60,21 @@ type listPanelsEnvelope struct {
 }
 
 type rawSurface struct {
-	Ref                        string           `json:"ref"`
-	Title                      string           `json:"title"`
-	Focused                    bool             `json:"focused"`
-	Type                       string           `json:"type"`
-	PaneRef                    string           `json:"pane_ref"`
-	RequestedWorkingDirectory  string           `json:"requested_working_directory"`
-	ResumeBinding              *rawResumeBinding `json:"resume_binding"`
+	Ref                       string            `json:"ref"`
+	Title                     string            `json:"title"`
+	Focused                   bool              `json:"focused"`
+	Type                      string            `json:"type"`
+	PaneRef                   string            `json:"pane_ref"`
+	RequestedWorkingDirectory string            `json:"requested_working_directory"`
+	ResumeBinding             *rawResumeBinding `json:"resume_binding"`
 }
 
 type rawResumeBinding struct {
-	Kind          string          `json:"kind"`
-	CWD           string          `json:"cwd"`
-	Name          string          `json:"name"`
-	CheckpointID  string          `json:"checkpoint_id"`
-	LaunchCommand *rawLaunchCmd   `json:"launch_command"`
+	Kind          string        `json:"kind"`
+	CWD           string        `json:"cwd"`
+	Name          string        `json:"name"`
+	CheckpointID  string        `json:"checkpoint_id"`
+	LaunchCommand *rawLaunchCmd `json:"launch_command"`
 }
 
 type rawLaunchCmd struct {

@@ -105,7 +105,7 @@ type BriefingConfig struct {
 // DigestConfig configures the daily/weekly rollup notification.
 // Disabled by default; set enabled=true + pick a schedule.
 type DigestConfig struct {
-	Enabled bool   `yaml:"enabled,omitempty"`
+	Enabled bool `yaml:"enabled,omitempty"`
 	// Time to fire in local time, HH:MM. Default: "09:00".
 	At string `yaml:"at,omitempty"`
 	// Cadence: "daily" or "weekly". Default: "daily". Weekly fires
@@ -138,9 +138,9 @@ type BackendConfig struct {
 // every urgency uses Default. Set to nil for a specific urgency
 // (yaml: `attention: null`) to opt that urgency out of all backends.
 type RoutingConfig struct {
-	Default    []string              `yaml:"default,omitempty"`
-	PerUrgency map[string][]string   `yaml:"per_urgency,omitempty"`
-	Disable    bool                  `yaml:"disable,omitempty"`
+	Default    []string            `yaml:"default,omitempty"`
+	PerUrgency map[string][]string `yaml:"per_urgency,omitempty"`
+	Disable    bool                `yaml:"disable,omitempty"`
 }
 
 // DNDConfig is the global DND window. Per-project overrides live in

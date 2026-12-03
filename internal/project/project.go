@@ -60,7 +60,7 @@ type StuckCfg struct {
 	// SentHours: mark a task stuck if the most recent task.sent event for
 	// it is older than this and the task hasn't completed. 0 → global
 	// default (48h).
-	SentHours int `yaml:"sent_hours,omitempty"`
+	SentHours int  `yaml:"sent_hours,omitempty"`
 	Disable   bool `yaml:"disable,omitempty"`
 }
 
@@ -82,9 +82,9 @@ type KillIdleCfg struct {
 // routing rules. Same shape as RoutingConfig in internal/config; set
 // disable=true to opt this project out of ALL side channels.
 type MessagingCfg struct {
-	Default    []string              `yaml:"default,omitempty"`
-	PerUrgency map[string][]string   `yaml:"per_urgency,omitempty"`
-	Disable    bool                  `yaml:"disable,omitempty"`
+	Default    []string            `yaml:"default,omitempty"`
+	PerUrgency map[string][]string `yaml:"per_urgency,omitempty"`
+	Disable    bool                `yaml:"disable,omitempty"`
 }
 
 // AutoBranchCfg gates the "on task.send, git switch -c chief/<id>-<slug>"
@@ -141,8 +141,8 @@ type EchoSuppressor interface {
 
 // Manager wraps the store with .chief/project.yaml orchestration.
 type Manager struct {
-	Store    *store.Store
-	Watcher  EchoSuppressor
+	Store   *store.Store
+	Watcher EchoSuppressor
 	// Attention is optional. When wired, Rescan raises a "next task"
 	// suggestion flag whenever a task transitions from pending/active
 	// into done. Leaving it nil disables the suggestion notification
@@ -867,9 +867,9 @@ func (m *Manager) Rescan(ctx context.Context, projectID string) ([]backlog.Task,
 	// changed to avoid spamming events on empty rescans.
 	if len(doneIDs) > 0 || len(idEdits) > 0 {
 		_ = m.Store.InsertEvent(ctx, proj.ID, "", "rescan.completed", map[string]any{
-			"tasks_total":    len(storeTasks),
-			"tasks_swept":    len(doneIDs),
-			"ids_minted":     len(idEdits),
+			"tasks_total": len(storeTasks),
+			"tasks_swept": len(doneIDs),
+			"ids_minted":  len(idEdits),
 		})
 	}
 
@@ -1001,4 +1001,3 @@ func writeYAML(path string, in any) error {
 	}
 	return os.WriteFile(path, b, 0o644)
 }
-

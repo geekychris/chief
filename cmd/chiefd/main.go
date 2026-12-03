@@ -3,13 +3,13 @@
 // (from M2 on) exposes MCP.
 //
 // Bring-up order at startup:
-//   1. Logger + data/log directories.
-//   2. SQLite store (WAL mode, migrations).
-//   3. fsnotify watcher (started as its own goroutine).
-//   4. Project manager wired to store + watcher.
-//   5. Re-register every persisted project's directory with the watcher; do
-//      an initial rescan so state matches disk.
-//   6. Unix socket listener with the JSON-RPC-ish dispatcher.
+//  1. Logger + data/log directories.
+//  2. SQLite store (WAL mode, migrations).
+//  3. fsnotify watcher (started as its own goroutine).
+//  4. Project manager wired to store + watcher.
+//  5. Re-register every persisted project's directory with the watcher; do
+//     an initial rescan so state matches disk.
+//  6. Unix socket listener with the JSON-RPC-ish dispatcher.
 package main
 
 import (
@@ -35,8 +35,8 @@ import (
 	"github.com/geekychris/chief/internal/claudetrace"
 	"github.com/geekychris/chief/internal/cmux"
 	"github.com/geekychris/chief/internal/codegraphsearch"
-	"github.com/geekychris/chief/internal/costtrack"
 	"github.com/geekychris/chief/internal/config"
+	"github.com/geekychris/chief/internal/costtrack"
 	"github.com/geekychris/chief/internal/fswatch"
 	"github.com/geekychris/chief/internal/gitshim"
 	"github.com/geekychris/chief/internal/historyviewer"
@@ -907,7 +907,7 @@ func handleCodeGraphOpen(mgr *project.Manager) ipc.Handler {
 				jar := codegraphsearch.JarPath()
 				if jar == "" {
 					return nil, &ipc.RPCError{
-						Code: ipc.ErrCodeInternal,
+						Code:    ipc.ErrCodeInternal,
 						Message: "code_graph_search not installed — run `chief codegraph install` or, for the native .app, build + install `desktop/` via `cd desktop && make app install` in the code_graph_search checkout at ~/Library/Caches/Chief/code_graph_search",
 					}
 				}

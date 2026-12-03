@@ -22,9 +22,9 @@ const HistoryViewerBrewFormula = "history-viewer"
 // InstallHistoryViewer installs geekychris/history_viewer using the fastest
 // available method:
 //
-//   1. Homebrew (if `brew` on PATH) — tap + install, pulls a prebuilt binary.
-//   2. Source clone + `go build` — falls back to ~/Library/Caches/Chief/
-//      cache dir + writes the binary to ~/.local/bin.
+//  1. Homebrew (if `brew` on PATH) — tap + install, pulls a prebuilt binary.
+//  2. Source clone + `go build` — falls back to ~/Library/Caches/Chief/
+//     cache dir + writes the binary to ~/.local/bin.
 //
 // Both paths are re-runnable to update.
 func InstallHistoryViewer(ctx context.Context) InstallResult {

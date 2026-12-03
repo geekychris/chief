@@ -17,14 +17,14 @@ import (
 // for 4 days"). Runs on a wall-clock ticker checking against a
 // configured At time (HH:MM local) + cadence (daily/weekly).
 type DigestSweeper struct {
-	Store   *store.Store
-	Router  *messaging.Router
-	Enabled bool
-	At      string        // "HH:MM" local; default 09:00
-	Cadence string        // "daily" | "weekly"; default daily
-	Backends []string     // explicit backend names; empty = routing rules
-	Window  time.Duration // default 24h for daily, 168h for weekly
-	Clock   func() time.Time
+	Store    *store.Store
+	Router   *messaging.Router
+	Enabled  bool
+	At       string        // "HH:MM" local; default 09:00
+	Cadence  string        // "daily" | "weekly"; default daily
+	Backends []string      // explicit backend names; empty = routing rules
+	Window   time.Duration // default 24h for daily, 168h for weekly
+	Clock    func() time.Time
 
 	// lastFired guards against double-firing when Run's minute-granular
 	// ticker aligns with the At time repeatedly.
@@ -157,14 +157,14 @@ func (d *DigestSweeper) Compose(ctx context.Context, window time.Duration) (stri
 
 	var (
 		totalPending, totalActive int
-		completions              int64
-		quietProjects            []string
+		completions               int64
+		quietProjects             []string
 	)
 	type projLine struct {
-		Name       string
-		Pending    int
-		Done       int
-		Recent     int64 // completions in window
+		Name    string
+		Pending int
+		Done    int
+		Recent  int64 // completions in window
 	}
 	lines := make([]projLine, 0, len(projs))
 	for _, p := range projs {

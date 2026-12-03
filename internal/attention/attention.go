@@ -30,7 +30,7 @@ import (
 // the macOS notification. This preserves auditability while keeping the
 // notification stream signal-heavy.
 const (
-	DefaultRateLimit = 5
+	DefaultRateLimit  = 5
 	DefaultRateWindow = 10 * time.Minute
 	DefaultAggWindow  = 2 * time.Minute
 )
@@ -102,13 +102,13 @@ type RaiseResult struct {
 }
 
 // Raise records a new attention flag. It:
-//   1. Computes an aggregation key (project + kind + question-shape hash).
-//   2. Looks up any recent open flag with the same agg_key; if found within
-//      AggWindow, returns that existing flag (Coalesced=true) and skips
-//      creating a duplicate. This is how "3 questions about auth in Project X"
-//      becomes one notification.
-//   3. Otherwise inserts a new flag row.
-//   4. If not rate-limited and not snoozed, dispatches a macOS notification.
+//  1. Computes an aggregation key (project + kind + question-shape hash).
+//  2. Looks up any recent open flag with the same agg_key; if found within
+//     AggWindow, returns that existing flag (Coalesced=true) and skips
+//     creating a duplicate. This is how "3 questions about auth in Project X"
+//     becomes one notification.
+//  3. Otherwise inserts a new flag row.
+//  4. If not rate-limited and not snoozed, dispatches a macOS notification.
 func (m *Manager) Raise(ctx context.Context, opts RaiseOpts) (RaiseResult, error) {
 	if opts.ProjectID == "" {
 		return RaiseResult{}, errors.New("attention: project_id required")

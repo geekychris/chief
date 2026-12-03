@@ -21,10 +21,10 @@ type DepsNode struct {
 // DepsGraph is the computed dependency graph across every registered
 // project. Cycles are surfaced separately so the caller can render them.
 type DepsGraph struct {
-	Nodes         []DepsNode `json:"nodes"`
-	ReleaseOrder  []string   `json:"release_order,omitempty"` // ids in topological order (roots first); empty if there's a cycle
-	Cycles        [][]string `json:"cycles,omitempty"`        // any strongly-connected components with >1 node
-	UnknownRefs   []string   `json:"unknown_refs,omitempty"`  // names/ids that appeared in depends_on but weren't found
+	Nodes        []DepsNode `json:"nodes"`
+	ReleaseOrder []string   `json:"release_order,omitempty"` // ids in topological order (roots first); empty if there's a cycle
+	Cycles       [][]string `json:"cycles,omitempty"`        // any strongly-connected components with >1 node
+	UnknownRefs  []string   `json:"unknown_refs,omitempty"`  // names/ids that appeared in depends_on but weren't found
 }
 
 // BuildDepsGraph walks every project's .chief/project.yaml, resolves

@@ -114,14 +114,14 @@ type tgUpdatesResponse struct {
 }
 
 type tgUpdate struct {
-	UpdateID int64     `json:"update_id"`
+	UpdateID int64      `json:"update_id"`
 	Message  *tgMessage `json:"message,omitempty"`
 }
 
 type tgMessage struct {
-	Date int64    `json:"date"`
-	Text string   `json:"text,omitempty"`
-	From *tgUser  `json:"from,omitempty"`
+	Date  int64   `json:"date"`
+	Text  string  `json:"text,omitempty"`
+	From  *tgUser `json:"from,omitempty"`
 	Voice *tgFile `json:"voice,omitempty"`
 }
 

@@ -44,14 +44,14 @@ var SyncedFiles = []string{
 
 // Status is the current sync state for one project.
 type Status struct {
-	IsGitRepo      bool     `json:"is_git_repo"`
-	HasRemote      bool     `json:"has_remote"`
-	Branch         string   `json:"branch,omitempty"`
-	RemoteURL      string   `json:"remote_url,omitempty"`
-	AheadCount     int      `json:"ahead_count"`      // commits local has that remote doesn't
-	BehindCount    int      `json:"behind_count"`     // commits remote has that local doesn't
-	DirtyFiles     []string `json:"dirty_files"`      // chief-managed files with uncommitted changes
-	LastSyncRFC3339 string  `json:"last_sync,omitempty"`
+	IsGitRepo       bool     `json:"is_git_repo"`
+	HasRemote       bool     `json:"has_remote"`
+	Branch          string   `json:"branch,omitempty"`
+	RemoteURL       string   `json:"remote_url,omitempty"`
+	AheadCount      int      `json:"ahead_count"`  // commits local has that remote doesn't
+	BehindCount     int      `json:"behind_count"` // commits remote has that local doesn't
+	DirtyFiles      []string `json:"dirty_files"`  // chief-managed files with uncommitted changes
+	LastSyncRFC3339 string   `json:"last_sync,omitempty"`
 }
 
 // GetStatus inspects the project's git state without mutating anything.
@@ -105,11 +105,11 @@ func GetStatus(ctx context.Context, projectPath string) (Status, error) {
 
 // PushResult carries what Push did.
 type PushResult struct {
-	Committed  bool   `json:"committed"`   // true if we made a commit
-	Pushed     bool   `json:"pushed"`      // true if push succeeded
-	CommitSha  string `json:"commit_sha,omitempty"`
-	Rejected   bool   `json:"rejected"`    // push rejected (non-ff etc.)
-	Message    string `json:"message"`     // human-readable outcome
+	Committed bool   `json:"committed"` // true if we made a commit
+	Pushed    bool   `json:"pushed"`    // true if push succeeded
+	CommitSha string `json:"commit_sha,omitempty"`
+	Rejected  bool   `json:"rejected"` // push rejected (non-ff etc.)
+	Message   string `json:"message"`  // human-readable outcome
 }
 
 // Push commits any dirty chief-managed files with a canned message
@@ -168,11 +168,11 @@ func Push(ctx context.Context, projectPath, message string) (PushResult, error) 
 
 // PullResult carries what Pull did.
 type PullResult struct {
-	Fetched      bool     `json:"fetched"`
-	Merged       bool     `json:"merged"`
-	Conflicts    []string `json:"conflicts,omitempty"`
-	MergedFiles  []string `json:"merged_files,omitempty"`
-	Message      string   `json:"message"`
+	Fetched     bool     `json:"fetched"`
+	Merged      bool     `json:"merged"`
+	Conflicts   []string `json:"conflicts,omitempty"`
+	MergedFiles []string `json:"merged_files,omitempty"`
+	Message     string   `json:"message"`
 }
 
 // Pull fetches + merges origin/<branch>. If chief-managed files
