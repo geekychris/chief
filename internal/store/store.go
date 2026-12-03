@@ -333,14 +333,14 @@ type Task struct {
 	// Blocks: ids of tasks that can't proceed until this one is done.
 	// BlockedBy: ids this task depends on. Populated from the
 	// [blocks:...] and [blocked-by:...] tags in backlog.md.
-	Blocks    []string `json:"blocks,omitempty"`
-	BlockedBy []string `json:"blocked_by,omitempty"`
-	Due               *string    `json:"due,omitempty"`
-	ClaimedAt         *time.Time `json:"claimed_at,omitempty"`
-	ClaimedBySession  *string    `json:"claimed_by_session,omitempty"`
-	ReviveCount       int        `json:"revive_count"`
-	CreatedAt         time.Time  `json:"created_at"`
-	CompletedAt       *time.Time `json:"completed_at,omitempty"`
+	Blocks           []string   `json:"blocks,omitempty"`
+	BlockedBy        []string   `json:"blocked_by,omitempty"`
+	Due              *string    `json:"due,omitempty"`
+	ClaimedAt        *time.Time `json:"claimed_at,omitempty"`
+	ClaimedBySession *string    `json:"claimed_by_session,omitempty"`
+	ReviveCount      int        `json:"revive_count"`
+	CreatedAt        time.Time  `json:"created_at"`
+	CompletedAt      *time.Time `json:"completed_at,omitempty"`
 }
 
 // UpsertTasks replaces the current backlog snapshot for a project with the
@@ -650,8 +650,8 @@ func (s *Store) CategoryBreakdown(ctx context.Context) (map[string]int64, error)
 // that hasn't shipped) with age-based signals derived from created_at
 // and claimed_at.
 //
-//   pendingCutoff: pending tasks older than this age → outlier
-//   activeCutoff:  active tasks whose claim exceeds this age → outlier
+//	pendingCutoff: pending tasks older than this age → outlier
+//	activeCutoff:  active tasks whose claim exceeds this age → outlier
 //
 // A zero cutoff disables that half. Results sorted by (status, oldest first).
 func (s *Store) StaleTasks(ctx context.Context, pendingCutoff, activeCutoff time.Time) ([]Task, error) {

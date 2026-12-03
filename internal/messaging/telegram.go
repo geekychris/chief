@@ -102,7 +102,7 @@ func (t *TelegramBackend) Send(ctx context.Context, m Message) error {
 }
 
 // escapeMarkdown does the bare minimum for Telegram's legacy Markdown
-// parser: escape `*`, `_`, `` ` ``, `[` which are the format-active
+// parser: escape `*`, `_`, “ ` “, `[` which are the format-active
 // characters. MarkdownV2 has a longer list but is stricter about ALL
 // specials being escaped everywhere — legacy Markdown is more
 // forgiving of plain prose. Chief titles and bodies are user prose

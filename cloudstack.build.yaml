@@ -1,0 +1,10 @@
+stack: go-service
+# cmd/chief-ui (Wails, needs frontend/dist) and cmd/chief-menu (macOS-only menu bar app)
+# are deliberately excluded from CI; the CLI, daemon and all internal packages build and test on Linux.
+commands:
+  setup: go mod download
+  verify: fmt=$(gofmt -l . | grep -v '^vendor/'); if [ -n "$fmt" ]; then echo 'gofmt needs to be run on these files'; echo "$fmt"; exit 1; fi; go vet ./cmd/chief ./cmd/chiefd ./internal/... && go build ./cmd/chief ./cmd/chiefd ./internal/... && go test -count=1 -timeout 15m ./cmd/chief ./cmd/chiefd ./internal/...
+environment:
+  env: {CGO_ENABLED: "0", TZ: UTC}
+  packages: []
+cannotBuild: ""

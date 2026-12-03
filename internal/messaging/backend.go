@@ -37,9 +37,9 @@ type Message struct {
 	ProjectID   string
 	ProjectName string
 	Urgency     Urgency
-	Title       string  // short summary; may become the notification title
-	Body        string  // full text
-	URL         string  // optional deep-link (chief://flag/<id> or a web URL)
+	Title       string // short summary; may become the notification title
+	Body        string // full text
+	URL         string // optional deep-link (chief://flag/<id> or a web URL)
 	// Ts is when the underlying event happened (typically the flag's
 	// created_at). Backends may show this in the delivered message.
 	Ts time.Time
@@ -73,9 +73,9 @@ type IncomingBackend interface {
 // InboundMessage is what a Backend hands the router for inbound events.
 // Chief maps these to chief.answer, chief.next.approve, etc.
 type InboundMessage struct {
-	Backend string    // name of the receiving backend
-	From    string    // opaque user identifier (chat_id, user_id, email)
-	Text    string    // raw text; commands parsed downstream
+	Backend string // name of the receiving backend
+	From    string // opaque user identifier (chat_id, user_id, email)
+	Text    string // raw text; commands parsed downstream
 	Ts      time.Time
 }
 

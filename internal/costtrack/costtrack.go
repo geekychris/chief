@@ -40,29 +40,29 @@ type ModelPricing struct {
 // callers can Compute with their own table).
 var DefaultPricing = map[string]ModelPricing{
 	// Opus family
-	"claude-opus-4-5":  {InputPerM: 15, OutputPerM: 75, CacheCreationPerM: 18.75, CacheReadPerM: 1.50},
-	"claude-opus-4-6":  {InputPerM: 15, OutputPerM: 75, CacheCreationPerM: 18.75, CacheReadPerM: 1.50},
-	"claude-opus-4-7":  {InputPerM: 15, OutputPerM: 75, CacheCreationPerM: 18.75, CacheReadPerM: 1.50},
+	"claude-opus-4-5": {InputPerM: 15, OutputPerM: 75, CacheCreationPerM: 18.75, CacheReadPerM: 1.50},
+	"claude-opus-4-6": {InputPerM: 15, OutputPerM: 75, CacheCreationPerM: 18.75, CacheReadPerM: 1.50},
+	"claude-opus-4-7": {InputPerM: 15, OutputPerM: 75, CacheCreationPerM: 18.75, CacheReadPerM: 1.50},
 	// Sonnet family
 	"claude-sonnet-4-5": {InputPerM: 3, OutputPerM: 15, CacheCreationPerM: 3.75, CacheReadPerM: 0.30},
 	"claude-sonnet-4-6": {InputPerM: 3, OutputPerM: 15, CacheCreationPerM: 3.75, CacheReadPerM: 0.30},
 	// Haiku family
-	"claude-haiku-4-5":  {InputPerM: 1, OutputPerM: 5, CacheCreationPerM: 1.25, CacheReadPerM: 0.10},
+	"claude-haiku-4-5": {InputPerM: 1, OutputPerM: 5, CacheCreationPerM: 1.25, CacheReadPerM: 0.10},
 }
 
 // Usage sums the four token buckets and derived cost for a slice of
 // entries. Returned by Compute; also stored per-project + per-day in
 // the aggregated views.
 type Usage struct {
-	Model              string    `json:"model,omitempty"`
-	InputTokens        int64     `json:"input_tokens"`
-	OutputTokens       int64     `json:"output_tokens"`
-	CacheCreation      int64     `json:"cache_creation_tokens"`
-	CacheRead          int64     `json:"cache_read_tokens"`
-	CostUSD            float64   `json:"cost_usd"`
-	Messages           int       `json:"messages"`
-	FirstTs            time.Time `json:"first_ts,omitempty"`
-	LastTs             time.Time `json:"last_ts,omitempty"`
+	Model         string    `json:"model,omitempty"`
+	InputTokens   int64     `json:"input_tokens"`
+	OutputTokens  int64     `json:"output_tokens"`
+	CacheCreation int64     `json:"cache_creation_tokens"`
+	CacheRead     int64     `json:"cache_read_tokens"`
+	CostUSD       float64   `json:"cost_usd"`
+	Messages      int       `json:"messages"`
+	FirstTs       time.Time `json:"first_ts,omitempty"`
+	LastTs        time.Time `json:"last_ts,omitempty"`
 }
 
 // Add sums two usages. When both have models, the receiver's wins
@@ -85,10 +85,10 @@ func (u *Usage) Add(o Usage) {
 // ProjectReport groups aggregated usage for one project across all
 // its session files.
 type ProjectReport struct {
-	ProjectPath string             `json:"project_path"`
-	Total       Usage              `json:"total"`
-	PerModel    map[string]Usage   `json:"per_model"`
-	PerDay      map[string]Usage   `json:"per_day"` // YYYY-MM-DD
+	ProjectPath string           `json:"project_path"`
+	Total       Usage            `json:"total"`
+	PerModel    map[string]Usage `json:"per_model"`
+	PerDay      map[string]Usage `json:"per_day"` // YYYY-MM-DD
 }
 
 // Compute scans one project's Claude session jsonl files, extracts

@@ -19,10 +19,10 @@ import (
 // callers (attention.Manager on Raise) invoke asynchronously — the
 // Raise() return path stays fast; Claude latency is amortized offline.
 type Triager struct {
-	Store    *store.Store
-	Claude   *ClaudeShell
-	Enabled  bool
-	Timeout  time.Duration
+	Store   *store.Store
+	Claude  *ClaudeShell
+	Enabled bool
+	Timeout time.Duration
 }
 
 // Triage looks up the flag + up to N recent open flags on the same
@@ -88,11 +88,11 @@ Other open flags on the same project:
 		return fmt.Errorf("triage claude: %w", err)
 	}
 	patch := map[string]any{
-		"triage_summary":    out.Summary,
-		"triage_urgency":    out.SuggestedUrgency,
-		"triage_related":    out.RelatedFlagID,
-		"triage_reasoning":  out.Reasoning,
-		"triage_completed":  time.Now().UTC().Format(time.RFC3339),
+		"triage_summary":   out.Summary,
+		"triage_urgency":   out.SuggestedUrgency,
+		"triage_related":   out.RelatedFlagID,
+		"triage_reasoning": out.Reasoning,
+		"triage_completed": time.Now().UTC().Format(time.RFC3339),
 	}
 	if err := t.Store.SetFlagMetadata(ctx, f.ID, patch); err != nil {
 		return err

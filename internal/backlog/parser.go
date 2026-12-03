@@ -3,16 +3,16 @@
 //
 // Format (see plan/bubbly-dreaming-spring.md → "File format: backlog.md"):
 //
-//   # Backlog
+//	# Backlog
 //
-//   ## Auth
-//   - [ ] {id:a3f1} Wire up auth callback [priority:high]
-//     Indented sub-bullets become task.body.
-//     - Multiple lines are fine.
-//   - [x] {id:c11d} Add loading state (done 2026-09-11)
+//	## Auth
+//	- [ ] {id:a3f1} Wire up auth callback [priority:high]
+//	  Indented sub-bullets become task.body.
+//	  - Multiple lines are fine.
+//	- [x] {id:c11d} Add loading state (done 2026-09-11)
 //
-//   ## Deferred
-//   - [~] {id:e5f3} Rewrite CSS system (deferred: waiting on design review)
+//	## Deferred
+//	- [~] {id:e5f3} Rewrite CSS system (deferred: waiting on design review)
 //
 // The parser preserves everything Chief does not directly touch. When Chief
 // writes back (to mint an id, flip a checkbox, stamp a completion date), it
@@ -64,7 +64,7 @@ type Task struct {
 
 // LineEdit describes a single line replacement in the original file.
 type LineEdit struct {
-	LineNum int    // 1-based
+	LineNum int // 1-based
 	New     string
 }
 

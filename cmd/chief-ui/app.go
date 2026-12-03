@@ -240,7 +240,7 @@ func (a *App) SendTasksBatch(taskIDs []string, surfaceOverride string) (SendTask
 				if pid, cerr := a.projectIDForTask(taskIDs[0]); cerr == nil {
 					if cands, cerr2 := a.CmuxCandidates(pid); cerr2 == nil {
 						return SendTasksBatchResult{
-							OK: false,
+							OK:           false,
 							NeedsBinding: rpc.Code == methods.ErrCodeCmuxUnbound,
 							SurfaceGone:  rpc.Code == methods.ErrCodeCmuxSurfaceGone,
 							Candidates:   &cands,
@@ -287,13 +287,13 @@ func (a *App) CmuxBind(projectID, surfaceRef string) error {
 // SendTask injects a prompt for the task into the project's bound cmux surface.
 // Returns { ok: true, prompt, surface_ref } or { ok: false, needs_binding: true, candidates }.
 type SendTaskResult struct {
-	OK           bool                        `json:"ok"`
-	SurfaceRef   string                      `json:"surface_ref,omitempty"`
-	Prompt       string                      `json:"prompt,omitempty"`
-	NeedsBinding bool                        `json:"needs_binding,omitempty"`
-	SurfaceGone  bool                        `json:"surface_gone,omitempty"`
+	OK           bool                            `json:"ok"`
+	SurfaceRef   string                          `json:"surface_ref,omitempty"`
+	Prompt       string                          `json:"prompt,omitempty"`
+	NeedsBinding bool                            `json:"needs_binding,omitempty"`
+	SurfaceGone  bool                            `json:"surface_gone,omitempty"`
 	Candidates   *methods.CmuxCandidatesResponse `json:"candidates,omitempty"`
-	Error        string                      `json:"error,omitempty"`
+	Error        string                          `json:"error,omitempty"`
 }
 
 func (a *App) SendTask(taskID, surfaceOverride string) (SendTaskResult, error) {
@@ -314,7 +314,7 @@ func (a *App) SendTask(taskID, surfaceOverride string) (SendTaskResult, error) {
 				if cerr == nil {
 					if cands, cerr2 := a.CmuxCandidates(projectID); cerr2 == nil {
 						return SendTaskResult{
-							OK: false,
+							OK:           false,
 							NeedsBinding: rpc.Code == methods.ErrCodeCmuxUnbound,
 							SurfaceGone:  rpc.Code == methods.ErrCodeCmuxSurfaceGone,
 							Candidates:   &cands,

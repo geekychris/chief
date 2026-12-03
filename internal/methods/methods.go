@@ -114,36 +114,36 @@ type StatsSummaryRequest struct {
 // wire shape is UI-agnostic; both the CLI table renderer and a future
 // dashboard consume the same payload.
 type StatsSummaryResponse struct {
-	WindowDays int              `json:"window_days"`
-	Global     StatsGlobal      `json:"global"`
+	WindowDays int               `json:"window_days"`
+	Global     StatsGlobal       `json:"global"`
 	Projects   []StatsPerProject `json:"projects"`
 }
 
 type StatsGlobal struct {
-	Projects       int    `json:"projects"`
-	TasksPending   int    `json:"tasks_pending"`
-	TasksActive    int    `json:"tasks_active"`
-	TasksDeferred  int    `json:"tasks_deferred"`
-	TasksBlocked   int    `json:"tasks_blocked"`
-	TasksDone      int    `json:"tasks_done"`
-	FlagsOpen      int    `json:"flags_open"`
+	Projects        int   `json:"projects"`
+	TasksPending    int   `json:"tasks_pending"`
+	TasksActive     int   `json:"tasks_active"`
+	TasksDeferred   int   `json:"tasks_deferred"`
+	TasksBlocked    int   `json:"tasks_blocked"`
+	TasksDone       int   `json:"tasks_done"`
+	FlagsOpen       int   `json:"flags_open"`
 	CompletedWindow int   `json:"completed_window"` // task.added→done events in window; proxy = rescan.completed events with tasks_swept>0
-	EventsTotal    int64  `json:"events_total"`
+	EventsTotal     int64 `json:"events_total"`
 }
 
 type StatsPerProject struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Path           string `json:"path"`
-	State          string `json:"state"`
-	Pending        int    `json:"pending"`
-	Active         int    `json:"active"`
-	Deferred       int    `json:"deferred"`
-	Blocked        int    `json:"blocked"`
-	Done           int    `json:"done"`
-	FlagsOpen      int    `json:"flags_open"`
-	LastActivity   string `json:"last_activity,omitempty"` // RFC3339; empty = never
-	CompletedWindow int   `json:"completed_window"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Path            string `json:"path"`
+	State           string `json:"state"`
+	Pending         int    `json:"pending"`
+	Active          int    `json:"active"`
+	Deferred        int    `json:"deferred"`
+	Blocked         int    `json:"blocked"`
+	Done            int    `json:"done"`
+	FlagsOpen       int    `json:"flags_open"`
+	LastActivity    string `json:"last_activity,omitempty"` // RFC3339; empty = never
+	CompletedWindow int    `json:"completed_window"`
 }
 
 // ---------- stats.detailed (dashboard) ----------
@@ -153,14 +153,14 @@ type StatsDetailedRequest struct {
 }
 
 type StatsDetailedResponse struct {
-	Days             int              `json:"days"`
+	Days              int               `json:"days"`
 	CompletionsPerDay []TimeseriesPoint `json:"completions_per_day"`
-	FlagsPerDay      []TimeseriesPoint `json:"flags_per_day"`
-	WakePokesPerDay  []TimeseriesPoint `json:"wake_pokes_per_day"`
-	UrgencyBreakdown map[string]int64  `json:"urgency_breakdown"`
-	CategoryBreakdown map[string]int64 `json:"category_breakdown"`
-	ProjectPending   map[string]int64  `json:"project_pending"`   // {name: count}
-	ProjectDone      map[string]int64  `json:"project_done"`      // {name: count}
+	FlagsPerDay       []TimeseriesPoint `json:"flags_per_day"`
+	WakePokesPerDay   []TimeseriesPoint `json:"wake_pokes_per_day"`
+	UrgencyBreakdown  map[string]int64  `json:"urgency_breakdown"`
+	CategoryBreakdown map[string]int64  `json:"category_breakdown"`
+	ProjectPending    map[string]int64  `json:"project_pending"` // {name: count}
+	ProjectDone       map[string]int64  `json:"project_done"`    // {name: count}
 }
 
 // TimeseriesPoint mirrors store.KindTimeseriesPoint on the wire.
@@ -182,8 +182,8 @@ type LintRunResponse struct {
 // long or active too long). Zero values use the defaults (30d
 // pending, 4h active).
 type OutliersRequest struct {
-	PendingDays   int `json:"pending_days,omitempty"`
-	ActiveHours   int `json:"active_hours,omitempty"`
+	PendingDays int `json:"pending_days,omitempty"`
+	ActiveHours int `json:"active_hours,omitempty"`
 }
 
 type OutliersResponse struct {
@@ -228,7 +228,7 @@ type ProjectRescanResponse struct {
 // ---------- task.add ----------
 
 type TaskAddRequest struct {
-	ProjectID         string   `json:"project_id"`          // id | name | path
+	ProjectID         string   `json:"project_id"` // id | name | path
 	Title             string   `json:"title"`
 	Body              string   `json:"body,omitempty"`
 	Category          string   `json:"category,omitempty"`
@@ -289,9 +289,9 @@ type TaskDeleteResponse struct {
 // prompt and injects it into the cmux surface bound to the (single) project
 // all the tasks belong to.  Returns an error if the tasks span projects.
 type TaskSendBatchRequest struct {
-	TaskIDs         []string `json:"task_ids"`
-	SurfaceOverride string   `json:"surface_override,omitempty"`
-	ExtraInstruction string  `json:"extra_instruction,omitempty"`
+	TaskIDs          []string `json:"task_ids"`
+	SurfaceOverride  string   `json:"surface_override,omitempty"`
+	ExtraInstruction string   `json:"extra_instruction,omitempty"`
 }
 
 type TaskSendBatchResponse struct {
@@ -305,12 +305,12 @@ type TaskSendBatchResponse struct {
 
 type HistoryViewerStatusRequest struct{}
 type HistoryViewerStatusResponse struct {
-	Installed   bool   `json:"installed"`
-	Binary      string `json:"binary,omitempty"`
-	HasApp      bool   `json:"has_app"`
-	AppPath     string `json:"app_path,omitempty"`
-	HasBrew     bool   `json:"has_brew"`
-	InstallURL  string `json:"install_url"`
+	Installed  bool   `json:"installed"`
+	Binary     string `json:"binary,omitempty"`
+	HasApp     bool   `json:"has_app"`
+	AppPath    string `json:"app_path,omitempty"`
+	HasBrew    bool   `json:"has_brew"`
+	InstallURL string `json:"install_url"`
 }
 
 type HistoryViewerInstallRequest struct{}
@@ -330,11 +330,11 @@ type HistoryViewerOpenRequest struct {
 }
 
 type HistoryViewerOpenResponse struct {
-	URL       string `json:"url,omitempty"`       // the URL Chief opened in the browser (web-fallback path)
+	URL       string `json:"url,omitempty"` // the URL Chief opened in the browser (web-fallback path)
 	FilterDir string `json:"filter_dir"`
 	Port      int    `json:"port,omitempty"`
-	Spawned   bool   `json:"spawned"`             // true = we launched a fresh process; false = existing instance reused
-	Mode      string `json:"mode"`                // "app" (native Wails window) | "web" (browser)
+	Spawned   bool   `json:"spawned"` // true = we launched a fresh process; false = existing instance reused
+	Mode      string `json:"mode"`    // "app" (native Wails window) | "web" (browser)
 }
 
 // ---------- sync.status / push / pull ----------
@@ -388,11 +388,11 @@ type CostReportRequest struct {
 // CostReportResponse mirrors costtrack.ProjectReport on the wire,
 // plus per-project rows when the caller queries globally.
 type CostReportResponse struct {
-	Days     int              `json:"days"`
-	Total    CostUsage        `json:"total"`
+	Days     int                  `json:"days"`
+	Total    CostUsage            `json:"total"`
 	PerModel map[string]CostUsage `json:"per_model"`
 	PerDay   map[string]CostUsage `json:"per_day"`
-	Projects []CostPerProject `json:"projects,omitempty"`
+	Projects []CostPerProject     `json:"projects,omitempty"`
 }
 
 type CostUsage struct {
@@ -517,11 +517,11 @@ type UndoRestoreRequest struct {
 	DryRun     bool  `json:"dry_run,omitempty"`
 }
 type UndoRestoreResponse struct {
-	Restored        bool   `json:"restored"`
-	ProjectPath     string `json:"project_path"`
-	BacklogBytes    int    `json:"backlog_bytes"`
-	CompletedBytes  int    `json:"completed_bytes"`
-	Reason          string `json:"reason,omitempty"`
+	Restored       bool   `json:"restored"`
+	ProjectPath    string `json:"project_path"`
+	BacklogBytes   int    `json:"backlog_bytes"`
+	CompletedBytes int    `json:"completed_bytes"`
+	Reason         string `json:"reason,omitempty"`
 }
 
 // ---------- deps.graph ----------
@@ -537,12 +537,12 @@ type TriageRunRequest struct {
 	FlagID string `json:"flag_id"`
 }
 type TriageRunResponse struct {
-	Applied  bool   `json:"applied"`
-	Summary  string `json:"summary,omitempty"`
-	Urgency  string `json:"urgency,omitempty"`
-	Related  string `json:"related,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Applied bool   `json:"applied"`
+	Summary string `json:"summary,omitempty"`
+	Urgency string `json:"urgency,omitempty"`
+	Related string `json:"related,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 type EstimateRunRequest struct {
@@ -566,10 +566,10 @@ type TimeReportResponse struct {
 	Projects []TimeProjectSummary `json:"projects"`
 }
 type TimeProjectSummary struct {
-	ProjectID   string  `json:"project_id"`
-	ProjectName string  `json:"project_name"`
-	Seconds     int64   `json:"seconds"`
-	Hours       float64 `json:"hours"`
+	ProjectID   string     `json:"project_id"`
+	ProjectName string     `json:"project_name"`
+	Seconds     int64      `json:"seconds"`
+	Hours       float64    `json:"hours"`
 	LastActive  *time.Time `json:"last_active,omitempty"`
 }
 
@@ -640,13 +640,13 @@ type FocusEnterResponse struct {
 
 type LogSearchStatusRequest struct{}
 type LogSearchStatusResponse struct {
-	Installed  bool   `json:"installed"`
-	AppPath    string `json:"app_path,omitempty"`
-	Running    bool   `json:"running"`
-	InstallURL string `json:"install_url"`
-	HasJava    bool   `json:"has_java"`
-	HasMaven   bool   `json:"has_maven"`
-	HasJpackage bool  `json:"has_jpackage"`
+	Installed   bool   `json:"installed"`
+	AppPath     string `json:"app_path,omitempty"`
+	Running     bool   `json:"running"`
+	InstallURL  string `json:"install_url"`
+	HasJava     bool   `json:"has_java"`
+	HasMaven    bool   `json:"has_maven"`
+	HasJpackage bool   `json:"has_jpackage"`
 }
 
 type LogSearchInstallRequest struct{}
@@ -719,13 +719,13 @@ type SessionInfo struct {
 }
 
 type ProjectSessionsResponse struct {
-	ProjectID         string        `json:"project_id"`
-	Slug              string        `json:"slug"`                // Claude Code project dir slug
-	SessionsDir       string        `json:"sessions_dir"`        // ~/.claude/projects/<slug>
-	Sessions          []SessionInfo `json:"sessions"`
-	AnalyzerInstalled bool          `json:"analyzer_installed"`  // ct or claude-trace.app present
-	AnalyzerInvocation string       `json:"analyzer_invocation,omitempty"` // e.g. "ct" or "open -a claude-trace.app"
-	AnalyzerRepoURL   string        `json:"analyzer_repo_url"`   // for install hint
+	ProjectID          string        `json:"project_id"`
+	Slug               string        `json:"slug"`         // Claude Code project dir slug
+	SessionsDir        string        `json:"sessions_dir"` // ~/.claude/projects/<slug>
+	Sessions           []SessionInfo `json:"sessions"`
+	AnalyzerInstalled  bool          `json:"analyzer_installed"`            // ct or claude-trace.app present
+	AnalyzerInvocation string        `json:"analyzer_invocation,omitempty"` // e.g. "ct" or "open -a claude-trace.app"
+	AnalyzerRepoURL    string        `json:"analyzer_repo_url"`             // for install hint
 }
 
 // ---------- cmux.list / cmux.candidates / cmux.bind / task.send ----------
@@ -755,11 +755,11 @@ type CmuxCandidatesRequest struct {
 }
 
 type CmuxCandidatesResponse struct {
-	ProjectID        string        `json:"project_id"`
-	ProjectPath      string        `json:"project_path"`
-	CurrentSurface   string        `json:"current_surface,omitempty"` // as persisted in .chief/project.yaml
-	CWDMatches       []CmuxSurface `json:"cwd_matches"`
-	AllSurfaces      []CmuxSurface `json:"all_surfaces"`
+	ProjectID      string        `json:"project_id"`
+	ProjectPath    string        `json:"project_path"`
+	CurrentSurface string        `json:"current_surface,omitempty"` // as persisted in .chief/project.yaml
+	CWDMatches     []CmuxSurface `json:"cwd_matches"`
+	AllSurfaces    []CmuxSurface `json:"all_surfaces"`
 }
 
 type CmuxBindRequest struct {
@@ -783,7 +783,7 @@ type TaskSendRequest struct {
 
 type TaskSendResponse struct {
 	SurfaceRef string `json:"surface_ref"`
-	Prompt     string `json:"prompt"`     // exactly what we sent (for the UI to confirm)
+	Prompt     string `json:"prompt"` // exactly what we sent (for the UI to confirm)
 }
 
 // ErrCodeCmuxUnbound is returned in RPCError.Code when task.send is called
@@ -803,8 +803,8 @@ const ErrCodeCmuxSurfaceGone = -33002
 type FlagRaiseRequest struct {
 	ProjectID string `json:"project_id"`
 	SessionID string `json:"session_id,omitempty"`
-	Kind      string `json:"kind,omitempty"`      // question|next_task; default question
-	Urgency   string `json:"urgency,omitempty"`   // info|attention|urgent; default attention
+	Kind      string `json:"kind,omitempty"`    // question|next_task; default question
+	Urgency   string `json:"urgency,omitempty"` // info|attention|urgent; default attention
 	Question  string `json:"question"`
 	// SuggestedID is populated when kind=next_task — the task chief is
 	// suggesting the session pick up next.

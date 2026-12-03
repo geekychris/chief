@@ -1,9 +1,9 @@
 // Package fswatch wraps fsnotify with two things Chief needs:
 //
-//   1. Debounce — coalesce the two-writes-per-save that macOS FSEvents produces.
-//   2. Echo suppression — when Chief itself writes back to backlog.md (to
-//      mint an ID or flip a checkbox), the resulting fsnotify event should be
-//      dropped so the daemon doesn't loop-reparse its own output.
+//  1. Debounce — coalesce the two-writes-per-save that macOS FSEvents produces.
+//  2. Echo suppression — when Chief itself writes back to backlog.md (to
+//     mint an ID or flip a checkbox), the resulting fsnotify event should be
+//     dropped so the daemon doesn't loop-reparse its own output.
 //
 // The caller registers a project (id + path) plus a handler; the watcher
 // invokes the handler whenever a tracked file under path settles.
@@ -44,10 +44,10 @@ type Watcher struct {
 	handler Handler
 
 	mu         sync.Mutex
-	projects   map[string]string        // projectID → absolute path
-	pathToProj map[string]string        // dir path → projectID (reverse index)
-	timers     map[string]*time.Timer   // full file path → active debounce timer
-	echoHashes map[string]string        // full file path → expected sha256 hex to suppress once
+	projects   map[string]string      // projectID → absolute path
+	pathToProj map[string]string      // dir path → projectID (reverse index)
+	timers     map[string]*time.Timer // full file path → active debounce timer
+	echoHashes map[string]string      // full file path → expected sha256 hex to suppress once
 
 	debounce time.Duration
 	logger   *slog.Logger

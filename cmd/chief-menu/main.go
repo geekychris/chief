@@ -2,17 +2,17 @@
 //
 // It polls chiefd every ~5s over the same unix socket the CLI uses and shows:
 //
-//   ♦ 7            <- title, glyph + total pending count across all projects
-//     chiefd: up (dev)
-//     3 projects · 7 pending · 2 deferred
-//     ─────
-//     alpha (3 pending)  ▶  Rescan / Copy path / Open in Finder / Open backlog.md
-//     beta  (4 pending)  ▶  ...
-//     ─────
-//     Refresh now
-//     Open data dir
-//     Open logs
-//     Quit
+//	♦ 7            <- title, glyph + total pending count across all projects
+//	  chiefd: up (dev)
+//	  3 projects · 7 pending · 2 deferred
+//	  ─────
+//	  alpha (3 pending)  ▶  Rescan / Copy path / Open in Finder / Open backlog.md
+//	  beta  (4 pending)  ▶  ...
+//	  ─────
+//	  Refresh now
+//	  Open data dir
+//	  Open logs
+//	  Quit
 //
 // This is the "M3-lite" shell. The full main window (backlog table, timeline,
 // notification tray) lands in the follow-on M3 milestone.

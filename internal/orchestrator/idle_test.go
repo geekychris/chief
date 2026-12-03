@@ -46,12 +46,12 @@ func setup(t *testing.T, surfaceRef, surfaceTitle string) (*IdleSweeper, *store.
 	fc := &fakeCmux{surfaces: surfaces}
 	clk := &clock{now: time.Unix(1_000_000, 0)}
 	sw := &IdleSweeper{
-		Store:     st,
-		Projects:  mgr,
-		Cmux:      fc,
-		Attention: &attention.Manager{Store: st, Notifier: notify.NoopNotifier{}},
+		Store:       st,
+		Projects:    mgr,
+		Cmux:        fc,
+		Attention:   &attention.Manager{Store: st, Notifier: notify.NoopNotifier{}},
 		IdleTimeout: 30 * time.Minute,
-		Clock:     clk.Now,
+		Clock:       clk.Now,
 	}
 	// Return the slice pointer so tests can mutate cmux state between sweeps.
 	return sw, st, mgr, p.ID, &fc.surfaces, clk
@@ -59,7 +59,7 @@ func setup(t *testing.T, surfaceRef, surfaceTitle string) (*IdleSweeper, *store.
 
 type clock struct{ now time.Time }
 
-func (c *clock) Now() time.Time     { return c.now }
+func (c *clock) Now() time.Time          { return c.now }
 func (c *clock) Advance(d time.Duration) { c.now = c.now.Add(d) }
 
 // TestSweep_RaisesStaleBindingFlagWhenSurfaceGone — the core "cmux was
@@ -164,7 +164,7 @@ func TestSweep_UnboundProjectIsSkipped(t *testing.T) {
 	sw := &IdleSweeper{
 		Store: st, Projects: mgr, Cmux: &fakeCmux{},
 		Attention: &attention.Manager{Store: st, Notifier: notify.NoopNotifier{}},
-		Clock: (&clock{now: time.Unix(1_000_000, 0)}).Now,
+		Clock:     (&clock{now: time.Unix(1_000_000, 0)}).Now,
 	}
 	_ = sw.Sweep(context.Background())
 	flags, _ := st.ListFlags(context.Background(), store.FlagFilter{ProjectID: p.ID, OpenOnly: true})
