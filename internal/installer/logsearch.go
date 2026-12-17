@@ -17,7 +17,7 @@ const LogSearchRepoURL = "https://github.com/geekychris/local_log_search.git"
 // then runs its self-installer (`scripts/install.sh`) which builds the
 // service + desktop JARs, invokes jpackage to produce a self-contained
 // "Little Log Peep.app" (with bundled JRE), and copies it into
-// ~/Applications. Same shape as InstallCodeGraphSearch — a fresh cache
+// /Applications/myapps. Same shape as InstallCodeGraphSearch — a fresh cache
 // gets built from scratch; a stale cache does `git pull` then rebuilds.
 //
 // Prereqs (fail-fast so users don't wait through a doomed build):
@@ -100,12 +100,24 @@ func InstallLogSearch(ctx context.Context) InstallResult {
 		log("%s", out)
 	}
 
+	// The repo's install script puts it in /Applications/myapps; older
+	// checkouts of it still use ~/Applications.
 	home, _ := os.UserHomeDir()
-	appPath := filepath.Join(home, "Applications", "Little Log Peep.app")
+	appPath := filepath.Join(UserAppsDir(), "Little Log Peep.app")
+	if _, err := os.Stat(appPath); err != nil {
+		if old := filepath.Join(home, "Applications", "Little Log Peep.app"); dirExists(old) {
+			appPath = old
+		}
+	}
 	if _, err := os.Stat(appPath); err != nil {
 		return finish(fmt.Errorf("install finished but .app missing at %s: %w", appPath, err))
 	}
 	res.CLIPath = appPath
 	log("✔ installed: %s", appPath)
 	return finish(nil)
+}
+
+func dirExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }

@@ -27,7 +27,7 @@ a unix socket.
 - **Analyzer deep-link.** Chief detects [claude-session-analyzer][]. If
   installed, "Open in Analyzer" launches the app pre-navigated to the
   focused project. If not, one click clones + builds it into
-  `~/.local/bin/ct` and `~/Applications/claude-trace.app`.
+  `~/.local/bin/ct` and `/Applications/myapps/claude-trace.app`.
 
 [cmux]: https://cmux.com
 [claude-session-analyzer]: https://github.com/geekychris/claude-session-analyzer
@@ -42,7 +42,7 @@ make install-menu   # Chief-Menu.app in menu bar
 make install-ui     # Chief.app main window
 ```
 
-Binaries land in `~/.local/bin/`, apps in `~/Applications/`, launchd plists
+Binaries land in `~/.local/bin/`, apps in `/Applications/myapps/`, launchd plists
 in `~/Library/LaunchAgents/`. Reversible with `make uninstall uninstall-menu
 uninstall-ui`.
 

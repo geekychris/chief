@@ -113,6 +113,7 @@ func AnalyzerInstalled() (bool, string) {
 func AnalyzerAppPath() string {
 	home, _ := os.UserHomeDir()
 	for _, p := range []string{
+		"/Applications/myapps/claude-trace.app",
 		filepath.Join(home, "Applications", "claude-trace.app"),
 		"/Applications/claude-trace.app",
 		filepath.Join(home, "Applications", "Claude Trace.app"),

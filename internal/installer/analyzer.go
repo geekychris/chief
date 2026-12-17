@@ -7,7 +7,7 @@
 //
 // Workaround: clone the repo to a Chief-owned cache dir, `git pull` on re-
 // runs, `go build -o ~/.local/bin/ct ./cmd/ct`. If Wails is installed, also
-// attempt `wails build` to produce the .app and copy it into ~/Applications.
+// attempt `wails build` to produce the .app and copy it into /Applications/myapps.
 package installer
 
 import (
@@ -66,17 +66,16 @@ func UserBinDir() (string, error) {
 	return dir, nil
 }
 
-// UserAppsDir returns ~/Applications (does not create it — that's a user-level
-// decision).
+// UserAppsDir returns /Applications/myapps, where Chris's own Mac apps are
+// installed (callers create it when they install into it).
 func UserAppsDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Applications")
+	return "/Applications/myapps"
 }
 
 // InstallAnalyzer clones (or updates) the analyzer repo in the Chief cache
 // dir, builds the ct CLI, and installs it to ~/.local/bin/ct. If `wails`
 // is on PATH, it also attempts to build the .app bundle and copy it to
-// ~/Applications.
+// /Applications/myapps.
 //
 // Returns a non-nil error only on hard failures (git or go-build); missing
 // wails is treated as a soft-warning that appears in the log.

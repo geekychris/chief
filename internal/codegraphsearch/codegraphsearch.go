@@ -59,13 +59,15 @@ func IsInstalled() bool { return JarPath() != "" }
 
 // AppBundlePath returns the absolute path to the installed
 // Code Graph Search.app bundle, or "" if not found. Checks
-// ~/Applications first (default install target), then /Applications.
+// /Applications/myapps first (default install target), then ~/Applications
+// and /Applications.
 // See upstream commit 6e27e4c for the desktop wrapper — the .app
 // bundles a trimmed JRE via jpackage so end users don't need Java
 // on PATH.
 func AppBundlePath() string {
 	home, _ := os.UserHomeDir()
 	for _, p := range []string{
+		"/Applications/myapps/Code Graph Search.app",
 		filepath.Join(home, "Applications", "Code Graph Search.app"),
 		"/Applications/Code Graph Search.app",
 	} {
