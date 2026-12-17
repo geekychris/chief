@@ -9,7 +9,7 @@
 // Discovery: the installer clones the repo into
 // ~/Library/Caches/Chief/local_log_search and runs
 // `desktop/make app install`, producing "Little Log Peep.app"
-// under ~/Applications/.
+// under /Applications/myapps/ (older installs: ~/Applications/).
 package logsearch
 
 import (
@@ -32,10 +32,12 @@ const RepoURL = "https://github.com/geekychris/local_log_search"
 
 // AppBundlePath returns the absolute path to the installed
 // "Little Log Peep.app" bundle, or "" if not found. Checks
-// ~/Applications first (default install target), then /Applications.
+// /Applications/myapps first (default install target), then ~/Applications
+// and /Applications.
 func AppBundlePath() string {
 	home, _ := os.UserHomeDir()
 	for _, p := range []string{
+		"/Applications/myapps/Little Log Peep.app",
 		filepath.Join(home, "Applications", "Little Log Peep.app"),
 		"/Applications/Little Log Peep.app",
 	} {

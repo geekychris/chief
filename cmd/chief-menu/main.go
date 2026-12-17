@@ -119,9 +119,10 @@ func actionLoop() {
 	for {
 		select {
 		case <-mOpenUI.ClickedCh:
-			// `open -a` launches (or activates) the app bundle. If Chief.app
-			// isn't installed yet this fails silently; nothing else to do.
-			_ = exec.Command("open", "-a", filepath.Join(home, "Applications", "Chief.app")).Start()
+			// `open -b` launches (or activates) Chief.app by bundle id, wherever
+			// it is installed (/Applications/myapps, or an older ~/Applications
+			// copy). If it isn't installed this fails silently.
+			_ = exec.Command("open", "-b", "com.wails.chief").Start()
 		case <-mRefresh.ClickedCh:
 			refresh()
 		case <-mDataDir.ClickedCh:

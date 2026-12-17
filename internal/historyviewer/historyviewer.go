@@ -69,6 +69,7 @@ func HomebrewAvailable() bool {
 func AppBundlePath() string {
 	home, _ := os.UserHomeDir()
 	for _, p := range []string{
+		"/Applications/myapps/History Viewer.app",
 		filepath.Join(home, "Applications", "History Viewer.app"),
 		"/Applications/History Viewer.app",
 	} {

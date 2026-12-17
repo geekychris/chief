@@ -8,7 +8,7 @@
     <!-- Launch the .app bundle so LSUIElement takes effect and no Dock icon appears. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/chris/Applications/Chief-Menu.app/Contents/MacOS/chief-menu</string>
+        <string>/Applications/myapps/Chief-Menu.app/Contents/MacOS/chief-menu</string>
     </array>
 
     <key>RunAtLoad</key>

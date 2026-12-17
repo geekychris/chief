@@ -12,7 +12,9 @@ LDFLAGS      := -X main.Version=$(VERSION)
 BIN_DIR      := bin
 # Install to ~/.local/bin — already on chris's PATH and needs no sudo.
 INSTALL_DIR  := $(HOME)/.local/bin
-APPS_DIR     := $(HOME)/Applications
+# Chris's own Mac apps live in /Applications/myapps (older installs: ~/Applications).
+APPS_DIR     := /Applications/myapps
+OLD_APPS_DIR := $(HOME)/Applications
 LAUNCHAGENTS := $(HOME)/Library/LaunchAgents
 PLIST        := launchd/com.chris.chiefd.plist
 PLIST_LABEL  := com.chris.chiefd
@@ -76,6 +78,7 @@ install-menu: app-bundle-menu
 	@mkdir -p $(APPS_DIR) $(LAUNCHAGENTS) $(HOME)/Library/Logs/Chief
 	rm -rf $(APPS_DIR)/$(APP_BUNDLE_MENU)
 	cp -R $(BIN_DIR)/$(APP_BUNDLE_MENU) $(APPS_DIR)/
+	rm -rf "$(OLD_APPS_DIR)/$(APP_BUNDLE_MENU)"
 	install -m 0644 $(MENU_PLIST) $(LAUNCHAGENTS)/$(MENU_PLIST_LABEL).plist
 	@$(MAKE) reload-menu
 
@@ -88,6 +91,7 @@ install-ui: app-bundle-ui
 	-@pkill -f "$(APP_BUNDLE_UI)/Contents/MacOS/Chief" 2>/dev/null; sleep 0.3
 	rm -rf $(APPS_DIR)/$(APP_BUNDLE_UI)
 	cp -R $(UI_BUILT_APP) $(APPS_DIR)/
+	rm -rf "$(OLD_APPS_DIR)/$(APP_BUNDLE_UI)"
 	@echo "Chief.app installed at $(APPS_DIR)/$(APP_BUNDLE_UI)."
 	@echo "Launched a fresh instance:"
 	@open -a Chief 2>/dev/null || true
@@ -108,7 +112,7 @@ install-ui-quick:
 	CGO_LDFLAGS="-framework UniformTypeIdentifiers -Wl,-no_warn_duplicate_libraries" \
 		go build -tags "desktop,production" -ldflags "-w -s $(LDFLAGS)" \
 		-o /tmp/chief-ui-quick ./cmd/chief-ui
-	@mkdir -p "$(APPS_DIR)/$(APP_BUNDLE_UI)/Contents/MacOS"
+	@[ -d "$(APPS_DIR)/$(APP_BUNDLE_UI)" ] || { echo "no $(APPS_DIR)/$(APP_BUNDLE_UI) yet: run make install-ui once"; exit 1; }
 	-@pkill -f "$(APP_BUNDLE_UI)/Contents/MacOS/Chief" 2>/dev/null; sleep 0.3
 	cp /tmp/chief-ui-quick "$(APPS_DIR)/$(APP_BUNDLE_UI)/Contents/MacOS/Chief"
 	cp /tmp/chief-ui-quick "$(APPS_DIR)/$(APP_BUNDLE_UI)/Contents/MacOS/chief-ui"
