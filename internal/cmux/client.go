@@ -515,3 +515,78 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// OpenCommand opens a NEW terminal surface that runs command — used to
+// host `chief attach …` so remote cloud sessions behave like any other
+// cmux surface. When workspaceRef names a live workspace the surface is
+// added there (new-surface, then the command is typed + submitted, since
+// new-surface has no --command flag); otherwise a fresh workspace named
+// name is created with `new-workspace --command`.
+func (c *Client) OpenCommand(ctx context.Context, workspaceRef, name, cwd, command string) (TerminalResult, error) {
+	if command == "" {
+		return TerminalResult{}, errors.New("OpenCommand: command required")
+	}
+	if workspaceRef != "" && c.workspaceExists(ctx, workspaceRef) {
+		args := []string{"new-surface", "--type", "terminal", "--workspace", workspaceRef, "--focus", "true"}
+		if cwd != "" {
+			args = append(args, "--working-directory", cwd)
+		}
+		out, err := c.run(ctx, args...)
+		if err == nil {
+			ref := parseSurfaceRefFromOutput(string(out))
+			if ref != "" {
+				if err := c.SendAndRun(ctx, ref, command); err != nil {
+					return TerminalResult{}, err
+				}
+				return TerminalResult{SurfaceRef: ref, WorkspaceRef: workspaceRef}, nil
+			}
+		}
+		// Fall through to a fresh workspace.
+	}
+	args := []string{"new-workspace", "--name", name, "--command", command, "--focus", "true"}
+	if cwd != "" {
+		args = append(args, "--cwd", cwd)
+	}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return TerminalResult{}, err
+	}
+	return TerminalResult{
+		SurfaceRef:   parseSurfaceRefFromOutput(string(out)),
+		WorkspaceRef: parseRefFromOutput(string(out), "workspace:"),
+		NewWorkspace: true,
+	}, nil
+}
+
+// workspaceExists reports whether ref is in `cmux workspace list`.
+func (c *Client) workspaceExists(ctx context.Context, ref string) bool {
+	out, err := c.run(ctx, "workspace", "list", "--json")
+	if err != nil {
+		return false
+	}
+	var env workspaceListEnvelope
+	if err := json.Unmarshal(out, &env); err != nil {
+		return false
+	}
+	for _, w := range env.Workspaces {
+		if w.Ref == ref {
+			return true
+		}
+	}
+	return false
+}
+
+// parseRefFromOutput extracts the first "<prefix>NN" ref from cmux output.
+func parseRefFromOutput(s, prefix string) string {
+	if idx := strings.Index(s, prefix); idx >= 0 {
+		rest := s[idx+len(prefix):]
+		end := 0
+		for end < len(rest) && rest[end] >= '0' && rest[end] <= '9' {
+			end++
+		}
+		if end > 0 {
+			return prefix + rest[:end]
+		}
+	}
+	return ""
+}

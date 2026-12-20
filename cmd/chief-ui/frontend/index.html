@@ -59,12 +59,13 @@
               <th class="col-prio">Prio</th>
               <th class="col-project">Project</th>
               <th class="col-category">Category</th>
+              <th class="col-lights" title="queued · env · provision · login · plan · implement · test · review · pr · merged">Lights</th>
               <th class="col-title">Title</th>
               <th class="col-reorder"></th>
             </tr>
           </thead>
           <tbody id="backlog-body">
-            <tr><td colspan="8" class="empty">Loading…</td></tr>
+            <tr><td colspan="9" class="empty">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -144,6 +145,17 @@
       </div>
     </aside>
   </main>
+
+  <!-- Modal: popped-out cloud console (the console panel element moves in here) -->
+  <div id="modal-console" class="modal hidden">
+    <div class="modal-card console-modal-card">
+      <div class="console-modal-head">
+        <h2 id="console-modal-title">Console</h2>
+        <button id="console-modal-close" title="Dock the console back into the task pane">Dock</button>
+      </div>
+      <div id="console-modal-host"></div>
+    </div>
+  </div>
 
   <!-- Modal: add-project (Wails webview drops window.prompt(), so use a real modal) -->
   <div id="modal-add-project" class="modal hidden">

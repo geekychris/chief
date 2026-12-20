@@ -58,8 +58,15 @@ type Task struct {
 	// "blocked" status by checking whether each BlockedBy target is done.
 	Blocks    []string
 	BlockedBy []string
-	LineNum   int    // 1-based
-	RawLine   string // original checkbox line
+	// Env is the raw value of an [env:...] tag — cloud dispatch environment
+	// override: "+pack,+pack" adds packs to the project's recipe, a bare
+	// name selects a bundle. See ParseEnvTag.
+	Env string
+	// Workflow is the raw value of a [workflow:name] tag — the cloud_stack
+	// workflow (or "interactive-session") the ticket prefers.
+	Workflow string
+	LineNum  int    // 1-based
+	RawLine  string // original checkbox line
 }
 
 // LineEdit describes a single line replacement in the original file.
@@ -285,7 +292,53 @@ func applyTag(t *Task, key, val string) {
 		for _, id := range splitIDs(val) {
 			t.BlockedBy = append(t.BlockedBy, id)
 		}
+	case "env":
+		t.Env = val
+	case "workflow":
+		t.Workflow = val
 	}
+}
+
+// EnvSpec is a parsed [env:...] tag.
+type EnvSpec struct {
+	// AddPacks are capability packs appended to the project's recipe
+	// ("+go,+node" → [go node]).
+	AddPacks []string
+	// Bundle replaces the project's recipe bundle ("cpp-dev").
+	Bundle string
+}
+
+// ParseEnvTag splits an [env:...] value. Items prefixed with '+' are
+// packs to add; a bare item is a bundle name (the last one wins). Empty
+// items are ignored.
+func ParseEnvTag(v string) EnvSpec {
+	var es EnvSpec
+	for _, item := range strings.Split(v, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if strings.HasPrefix(item, "+") {
+			if p := strings.TrimSpace(item[1:]); p != "" {
+				es.AddPacks = append(es.AddPacks, p)
+			}
+			continue
+		}
+		es.Bundle = item
+	}
+	return es
+}
+
+// String renders the spec back into tag-value form.
+func (e EnvSpec) String() string {
+	var parts []string
+	for _, p := range e.AddPacks {
+		parts = append(parts, "+"+p)
+	}
+	if e.Bundle != "" {
+		parts = append(parts, e.Bundle)
+	}
+	return strings.Join(parts, ",")
 }
 
 // splitIDs parses "a3f1,b7c2" or "a3f1" or "id:a3f1" into [a3f1, b7c2].

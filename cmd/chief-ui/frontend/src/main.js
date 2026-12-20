@@ -1,5 +1,8 @@
 import './style.css';
 import './app.css';
+import '@xterm/xterm/css/xterm.css';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
 
 import {
   Ping, ListProjects, ListBacklog, GetTask,
@@ -17,6 +20,8 @@ import {
   LogSearchStatus, InstallLogSearch, OpenLogSearch,
   Goto, BookmarkList, BookmarkSet,
   OpenTerminal,
+  ListBoard, CloudOpen, SuggestDispatch, StartDispatch, ListGates, RespondGate,
+  DispatchCatalog, RecipeOptions, ValidateParams, ConsoleConnect, ConsoleSessions,
 } from '../wailsjs/go/main/App';
 
 // -------- state --------
@@ -28,6 +33,10 @@ const state = {
   tasks: [],             // BacklogRow[]
   selectedTaskId: '',
   batchSelection: new Set(), // task ids the user has checkboxed for batch-send
+  board: {},             // task id → BoardRow (lights; cloud dispatch info)
+  pendingSuggestion: null, // DispatchSuggestResponse awaiting confirm in the detail pane
+  dispatchUI: null,      // proposal-panel edits (workflow catalog, env, params) for pendingSuggestion
+  console: null,         // embedded cloud console (xterm + relay WebSocket) for the selected task
 };
 
 // -------- DOM refs --------
@@ -155,8 +164,10 @@ els.statusFilter.addEventListener('change', (e) => {
 els.detailClose.addEventListener('click', () => {
   state.selectedTaskId = '';
   els.detail.classList.add('hidden');
+  if (state.console && !state.console.popped) disposeConsole();
   renderBacklog();
 });
+$('console-modal-close').addEventListener('click', () => unpopConsole());
 els.btnSendCmux.addEventListener('click', () => sendCurrentTaskToCmux());
 els.btnEditTask.addEventListener('click', openEditTaskModal);
 els.btnDeleteTask.addEventListener('click', deleteCurrentTask);
@@ -185,6 +196,9 @@ els.btnStats.addEventListener('click', openStats);
 els.btnStatsClose.addEventListener('click', () => els.modalStats.classList.add('hidden'));
 els.statsWindowSelect.addEventListener('change', () => { if (!els.modalStats.classList.contains('hidden')) renderStats(); });
 document.addEventListener('keydown', (e) => {
+  // Keys typed into an embedded console belong to the remote PTY (Esc,
+  // Ctrl-R, …), not to app shortcuts.
+  if (e.target && e.target.closest && e.target.closest('.xterm')) return;
   if ((e.metaKey || e.ctrlKey) && e.key === 'r') {
     e.preventDefault();
     refreshAll();
@@ -192,6 +206,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !els.detail.classList.contains('hidden')) {
     state.selectedTaskId = '';
     els.detail.classList.add('hidden');
+    if (state.console && !state.console.popped) disposeConsole();
     renderBacklog();
   }
   // Bookmark hotkeys (8e23): ⌘1..⌘9 jumps to the pinned project. Only
@@ -738,7 +753,11 @@ async function loadBacklog() {
   } catch (e) {
     state.tasks = [];
   }
+  await loadBoard();
   renderBacklog();
+  if (state.selectedTaskId && !els.detail.classList.contains('hidden')) {
+    renderCloudSection(state.selectedTaskId);
+  }
   if (state.selectedProject) {
     await loadProjectDocs(state.selectedProject);
   } else {
@@ -1094,7 +1113,16 @@ async function showTaskDetail(taskId) {
         ${t.completed_at ? `<dt>Done</dt><dd>${escapeHtml(t.completed_at)}</dd>` : ''}
       </dl>
       ${t.body ? `<div><strong>Body:</strong><pre class="body-pre">${escapeHtml(t.body)}</pre></div>` : ''}
+      <div id="detail-cloud" class="cloud-section"></div>
+      <div id="detail-console"></div>
     `;
+    if (state.console && state.console.taskId !== taskId) {
+      if (state.console.popped) unpopConsole();
+      disposeConsole();
+    }
+    state.pendingSuggestion = null;
+    state.dispatchUI = null;
+    renderCloudSection(taskId);
     els.detail.classList.remove('hidden');
     renderBacklog();
   } catch (e) {
@@ -1269,7 +1297,7 @@ function renderBacklog() {
     ? (state.tasks || []).filter(t => t.status !== 'dropped')
     : (state.tasks || []);
   if (visible.length === 0) {
-    els.backlogBody.innerHTML = `<tr><td colspan="8" class="empty">no tasks match</td></tr>`;
+    els.backlogBody.innerHTML = `<tr><td colspan="9" class="empty">no tasks match</td></tr>`;
     updateBatchToolbar();
     return;
   }
@@ -1303,6 +1331,7 @@ function renderBacklog() {
         <td class="col-prio">${t.priority || 0}</td>
         <td class="col-project">${escapeHtml(t.project_name || '')}</td>
         <td class="col-category">${escapeHtml(t.category || '')}</td>
+        <td class="col-lights">${state.board[t.id] ? lightsHTML(state.board[t.id].lights) : ''}</td>
         <td class="col-title">${escapeHtml(titleTruncated)}</td>
         <td class="col-reorder">${reorderHTML}</td>
       </tr>
@@ -1644,4 +1673,764 @@ function escapeHtml(s) {
   return String(s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+
+// -------- cloud dispatch (cloud_stack) --------
+//
+// Lights row per ticket (queued → merged), Claude / Terminal buttons that
+// open a new cmux surface running `chief attach`, a dispatch flow with a
+// confirm step, and approve/reject for open workflow gates.
+
+const LIGHT_ORDER = ['queued', 'env', 'provision', 'login', 'plan', 'implement', 'test', 'review', 'pr', 'merged'];
+
+async function loadBoard() {
+  try {
+    const rows = await ListBoard(false) || [];
+    const m = {};
+    for (const r of rows) m[r.task_id] = r;
+    state.board = m;
+  } catch (e) {
+    state.board = {};
+  }
+}
+
+function lightsHTML(lights, withLabels = false) {
+  const l = lights || {};
+  return `<span class="lights${withLabels ? ' lights-big' : ''}">` + LIGHT_ORDER.map(n => {
+    const st = l[n] || 'off';
+    const glyph = st === 'off' ? '○' : '●';
+    const label = withLabels ? `<span class="light-label">${n}</span>` : '';
+    return `<span class="light light-${st}" title="${n}: ${st}">${glyph}${label}</span>`;
+  }).join('') + '</span>';
+}
+
+function renderCloudSection(taskId) {
+  const box = document.getElementById('detail-cloud');
+  if (!box) return;
+  if (state.pendingSuggestion && state.pendingSuggestion.task?.id === taskId) return; // don't clobber the confirm view
+  const row = state.board[taskId];
+  if (!row) { box.innerHTML = ''; syncConsole(taskId, null); return; }
+  const d = row.dispatch;
+  if (row.where !== 'cloud' || !d) {
+    box.innerHTML = `
+      <div class="cloud-head"><strong>Cloud</strong></div>
+      ${lightsHTML(row.lights, true)}
+      <div class="cloud-actions">
+        <button id="btn-cloud-dispatch" title="Suggest a cloud_stack workflow + environment for this ticket, then confirm">Dispatch to cloud…</button>
+      </div>`;
+    document.getElementById('btn-cloud-dispatch').addEventListener('click', () => suggestCloudDispatch(taskId));
+    syncConsole(taskId, null);
+    return;
+  }
+  const live = !d.finished_at;
+  box.innerHTML = `
+    <div class="cloud-head"><strong>Cloud</strong> · ${escapeHtml(d.endpoint)} · <code>${escapeHtml(d.branch || '')}</code> · stage <em>${escapeHtml(row.stage)}</em></div>
+    ${lightsHTML(row.lights, true)}
+    ${d.error ? `<div class="cloud-error">${escapeHtml(d.error)}</div>` : ''}
+    ${d.pr_url ? `<div>PR: <a href="#" id="cloud-pr-link">${escapeHtml(d.pr_url)}</a> ${d.pr_state ? `(${escapeHtml(d.pr_state)})` : ''}</div>` : ''}
+    <div id="cloud-gates"></div>`;
+  document.getElementById('cloud-pr-link')?.addEventListener('click', (e) => { e.preventDefault(); OpenURL(d.pr_url); });
+  if (live && Object.values(row.lights || {}).includes('waiting') && d.run_id) {
+    renderCloudGates(taskId);
+  }
+  syncConsole(taskId, live && d.workspace_id ? d : null);
+}
+
+async function openCloud(taskId, term) {
+  try {
+    const r = await CloudOpen(taskId, term);
+    showToast(`${term ? 'Terminal' : 'Claude'} opened in cmux ${r.workspace_ref || ''}`);
+  } catch (e) {
+    showToast(`cloud open: ${String(e.message || e)}`, true);
+  }
+}
+
+// -------- embedded console (xterm.js ⇄ loopback relay ⇄ cloud_stack PTY) --------
+//
+// ConsoleConnect (Go) resolves the session via chiefd and returns a
+// ws://127.0.0.1:<port>/attach/<ticket> URL; the relay in chief-ui adds the
+// endpoint token upstream, so it never reaches this page. Wire protocol:
+// binary frames = raw PTY bytes both ways; text {"type":"resize",rows,cols}.
+// One console exists at a time; its panel element survives detail re-renders
+// and moves into a modal for "Pop out".
+
+const SESSION_STATE_TEXT = {
+  awaiting_login: 'awaiting login — type /login in the Claude tab and follow the link',
+  auth_failed: 'Claude authentication failed — run /login again',
+  pending: 'starting…',
+  ready: 'ready',
+  running: 'running',
+  waiting_for_input: 'waiting for input',
+  completed: 'session ended',
+  failed: 'session failed',
+};
+
+function sessionStateText(st) {
+  if (!st) return '';
+  return SESSION_STATE_TEXT[st] || st;
+}
+
+class ConsoleConn {
+  constructor(term, fit, onStatus) {
+    this.term = term;
+    this.fit = fit;
+    this.onStatus = onStatus;
+    this.ws = null;
+    this.closedByUs = false;
+    this.encoder = new TextEncoder();
+    this.disposers = [
+      term.onData((data) => this.sendBytes(this.encoder.encode(data))),
+      term.onBinary((data) => this.sendBytes(Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff))),
+      term.onResize(({ cols, rows }) => this.sendResize(rows, cols)),
+    ];
+  }
+
+  open(url) {
+    this.close();
+    this.closedByUs = false;
+    const ws = new WebSocket(url);
+    ws.binaryType = 'arraybuffer';
+    this.ws = ws;
+    ws.onopen = () => {
+      this.onStatus({ connected: true });
+      try { this.fit.fit(); } catch (_) { /* hidden */ }
+      this.sendResize(this.term.rows, this.term.cols);
+    };
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) this.term.write(new Uint8Array(ev.data));
+      // Text frames are control messages; nothing to render.
+    };
+    ws.onclose = (ev) => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (!this.closedByUs) this.onStatus({ connected: false, reason: ev.reason || (ev.code !== 1000 ? `closed (${ev.code})` : 'session closed') });
+    };
+    ws.onerror = () => { /* onclose follows with the reason */ };
+  }
+
+  sendBytes(bytes) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(bytes);
+  }
+
+  sendResize(rows, cols) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && rows > 0 && cols > 0) {
+      this.ws.send(JSON.stringify({ type: 'resize', rows, cols }));
+    }
+  }
+
+  close() {
+    if (this.ws) {
+      this.closedByUs = true;
+      try { this.ws.close(1000); } catch (_) { /* already closed */ }
+      this.ws = null;
+    }
+  }
+
+  dispose() {
+    this.close();
+    this.disposers.forEach((d) => d.dispose());
+  }
+}
+
+// state.console = { taskId, dispatch, panel, term, fit, conn, tabs, active, popped, sessionsAt, ro }
+
+function syncConsole(taskId, dispatchRow) {
+  const box = document.getElementById('detail-console');
+  if (!dispatchRow) {
+    if (state.console && state.console.taskId === taskId) disposeConsole();
+    if (box) box.innerHTML = '';
+    els.detail.classList.remove('with-console');
+    return;
+  }
+  const c = state.console;
+  if (c && c.taskId === taskId) {
+    c.dispatch = dispatchRow;
+    if (!c.popped && box && c.panel.parentElement !== box) {
+      box.innerHTML = '';
+      box.appendChild(c.panel);
+      fitConsoleSoon();
+    }
+    els.detail.classList.add('with-console');
+    if (Date.now() - (c.sessionsAt || 0) > 10000) refreshConsoleSessions();
+    return;
+  }
+  disposeConsole();
+  if (!box) return;
+  createConsole(box, taskId, dispatchRow);
+}
+
+function createConsole(box, taskId, d) {
+  const panel = document.createElement('div');
+  panel.className = 'console-panel';
+  panel.innerHTML = `
+    <div class="console-head">
+      <strong>Console</strong>
+      <div class="console-tabs"></div>
+      <span class="console-spacer"></span>
+      <button class="console-reconnect" title="Reconnect this tab">Reconnect</button>
+      <button class="console-pop" title="Open this console in a larger window">Pop out</button>
+    </div>
+    <div class="console-state"></div>
+    <div class="console-term"></div>
+    <div class="console-secondary">
+      <span>Open in cmux:</span>
+      <button class="console-cmux-claude" title="Open a new cmux surface attached to the Claude session">Claude</button>
+      <button class="console-cmux-term" title="Open a new cmux surface with a plain shell in the workspace">Terminal</button>
+    </div>`;
+  box.innerHTML = '';
+  box.appendChild(panel);
+  els.detail.classList.add('with-console');
+
+  const term = new Terminal({
+    cursorBlink: true,
+    convertEol: false,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontSize: 12,
+    scrollback: 5000,
+    theme: { background: '#0f0f14', foreground: '#e6e6ea' },
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(panel.querySelector('.console-term'));
+
+  const c = {
+    taskId, dispatch: d, panel, term, fit, conn: null,
+    tabs: [], active: '', popped: false, sessionsAt: 0, status: '', sessionState: '',
+  };
+  c.conn = new ConsoleConn(term, fit, (st) => {
+    if (state.console !== c) return;
+    if (st.connected) c.status = '';
+    else c.status = `disconnected: ${st.reason}`;
+    renderConsoleState();
+  });
+  c.ro = new ResizeObserver(() => fitConsoleSoon());
+  c.ro.observe(panel.querySelector('.console-term'));
+  state.console = c;
+
+  panel.querySelector('.console-pop').addEventListener('click', () => (c.popped ? unpopConsole() : popConsole()));
+  panel.querySelector('.console-reconnect').addEventListener('click', () => connectTab(c.active, true));
+  panel.querySelector('.console-cmux-claude').addEventListener('click', () => openCloud(taskId, false));
+  panel.querySelector('.console-cmux-term').addEventListener('click', () => openCloud(taskId, true));
+
+  c.tabs = baseTabs(d);
+  renderConsoleTabs();
+  const first = c.tabs.find((t) => t.key === 'claude');
+  if (first) connectTab('claude');
+  else {
+    c.status = 'Pick a tab to connect (Terminal opens a shell in the workspace).';
+    renderConsoleState();
+  }
+  refreshConsoleSessions();
+}
+
+function baseTabs(d) {
+  const tabs = [];
+  if (d.claude_session_id) tabs.push({ key: 'claude', label: 'Claude', sessionId: '', term: false, state: '' });
+  tabs.push({ key: 'term', label: 'Terminal', sessionId: '', term: true, state: '' });
+  return tabs;
+}
+
+async function refreshConsoleSessions() {
+  const c = state.console;
+  if (!c) return;
+  c.sessionsAt = Date.now();
+  try {
+    const resp = await ConsoleSessions(c.taskId);
+    if (state.console !== c) return;
+    const sessions = resp.sessions || [];
+    const tabs = baseTabs(c.dispatch);
+    if (!tabs.find((t) => t.key === 'claude') && sessions.some((s) => s.role === 'claude')) {
+      tabs.unshift({ key: 'claude', label: 'Claude', sessionId: '', term: false, state: '' });
+    }
+    for (const s of sessions) {
+      if (s.role === 'claude') { tabs.find((t) => t.key === 'claude').state = s.state; continue; }
+      if (s.role === 'term') { tabs.find((t) => t.key === 'term').state = s.state; continue; }
+      // Other sessions (workflow plan/review nodes, …): live ones, or the
+      // one already open.
+      const ended = s.state === 'completed' || s.state === 'failed';
+      if (ended && c.active !== 'ses:' + s.id) continue;
+      tabs.push({ key: 'ses:' + s.id, label: s.name || s.id, sessionId: s.id, term: false, state: s.state, kind: s.kind });
+    }
+    c.tabs = tabs;
+    const active = tabs.find((t) => t.key === c.active);
+    if (active && active.state) c.sessionState = active.state;
+    renderConsoleTabs();
+    renderConsoleState();
+  } catch (e) {
+    // Listing is best-effort (older cloud_stack); the base tabs still work.
+  }
+}
+
+function renderConsoleTabs() {
+  const c = state.console;
+  if (!c) return;
+  const box = c.panel.querySelector('.console-tabs');
+  box.innerHTML = c.tabs.map((t) => `
+    <button class="console-tab${t.key === c.active ? ' active' : ''}" data-key="${escapeHtml(t.key)}"
+      title="${escapeHtml(t.sessionId || t.label)}${t.state ? ' — ' + escapeHtml(t.state) : ''}">
+      ${escapeHtml(clip(t.label, 22))}${t.state ? `<span class="console-dot st-${escapeHtml(t.state)}"></span>` : ''}
+    </button>`).join('');
+  box.querySelectorAll('.console-tab').forEach((b) => b.addEventListener('click', () => connectTab(b.dataset.key)));
+}
+
+function renderConsoleState() {
+  const c = state.console;
+  if (!c) return;
+  const el = c.panel.querySelector('.console-state');
+  const parts = [];
+  const st = c.sessionState;
+  if (st) parts.push(`<span class="console-sstate st-${escapeHtml(st)}">${escapeHtml(sessionStateText(st))}</span>`);
+  if (c.status) parts.push(`<span class="console-status">${escapeHtml(c.status)}</span>`);
+  el.innerHTML = parts.join(' · ');
+  el.classList.toggle('warn', st === 'awaiting_login' || st === 'auth_failed');
+}
+
+async function connectTab(key, force = false) {
+  const c = state.console;
+  if (!c || !key) return;
+  const tab = c.tabs.find((t) => t.key === key);
+  if (!tab) return;
+  if (c.active === key && !force && c.conn.ws) return;
+  c.active = key;
+  c.conn.close();
+  c.term.reset();
+  c.sessionState = tab.state || '';
+  c.status = 'connecting…';
+  renderConsoleTabs();
+  renderConsoleState();
+  try {
+    const target = await ConsoleConnect(c.taskId, tab.sessionId || '', !!tab.term);
+    if (state.console !== c || c.active !== key) return;
+    c.sessionState = target.state || c.sessionState;
+    tab.state = target.state || tab.state;
+    c.status = '';
+    renderConsoleTabs();
+    renderConsoleState();
+    c.conn.open(target.wsURL);
+    c.term.focus();
+  } catch (e) {
+    if (state.console !== c) return;
+    c.status = String(e.message || e);
+    renderConsoleState();
+  }
+}
+
+let fitTimer = null;
+function fitConsoleSoon() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => {
+    const c = state.console;
+    if (!c || !c.panel.isConnected) return;
+    try { c.fit.fit(); } catch (_) { /* not visible yet */ }
+  }, 50);
+}
+
+function popConsole() {
+  const c = state.console;
+  if (!c) return;
+  const host = $('console-modal-host');
+  $('console-modal-title').textContent = `Console — ${c.taskId}`;
+  host.appendChild(c.panel);
+  c.popped = true;
+  c.panel.classList.add('popped');
+  c.panel.querySelector('.console-pop').textContent = 'Dock';
+  $('modal-console').classList.remove('hidden');
+  const box = document.getElementById('detail-console');
+  if (box) box.innerHTML = '<div class="empty">Console is popped out.</div>';
+  fitConsoleSoon();
+  c.term.focus();
+}
+
+function unpopConsole() {
+  const c = state.console;
+  $('modal-console').classList.add('hidden');
+  if (!c) return;
+  c.popped = false;
+  c.panel.classList.remove('popped');
+  c.panel.querySelector('.console-pop').textContent = 'Pop out';
+  const box = document.getElementById('detail-console');
+  if (box && state.selectedTaskId === c.taskId) {
+    box.innerHTML = '';
+    box.appendChild(c.panel);
+    fitConsoleSoon();
+  } else {
+    disposeConsole();
+  }
+}
+
+function disposeConsole() {
+  const c = state.console;
+  if (!c) return;
+  state.console = null;
+  try { c.ro.disconnect(); } catch (_) { /* ignore */ }
+  c.conn.dispose();
+  c.term.dispose();
+  c.panel.remove();
+  if (c.popped) $('modal-console').classList.add('hidden');
+}
+
+// -------- dispatch proposal: workflow picker, environment editor, parameters --------
+
+async function suggestCloudDispatch(taskId) {
+  const box = document.getElementById('detail-cloud');
+  if (!box) return;
+  box.innerHTML = `<div class="cloud-head"><strong>Cloud</strong></div><div class="empty">asking chief for a suggestion (catalog + Claude)…</div>`;
+  try {
+    const [s, catalog, options] = await Promise.all([
+      SuggestDispatch(taskId, ''),
+      DispatchCatalog(taskId).catch(() => null),
+      RecipeOptions(taskId).catch(() => null),
+    ]);
+    state.pendingSuggestion = s;
+    state.dispatchUI = {
+      taskId,
+      catalog: catalog?.entries || null,
+      options,
+      env: cloneEnv(s.env),
+      envEdited: false,
+      saveEnv: false,
+      paramText: {},
+      problems: s.suggestion?.problems || [],
+      busy: '',
+    };
+    resetParamText(s);
+    renderSuggestion(s);
+  } catch (e) {
+    state.pendingSuggestion = null;
+    box.innerHTML = `<div class="cloud-error">${escapeHtml(String(e.message || e))}</div>`;
+  }
+}
+
+function cloneEnv(env) {
+  return { base: env?.base || '', packs: [...(env?.packs || [])], bundle: env?.bundle || '' };
+}
+
+function selectedWorkflow(s) {
+  const sug = s.suggestion || {};
+  return sug.mode === 'workflow' && sug.workflow ? sug.workflow : 'interactive-session';
+}
+
+function catalogEntry(name) {
+  return (state.dispatchUI?.catalog || []).find((e) => e.name === name) || null;
+}
+
+// paramKind: 'string' cells are sent as typed; 'json' cells are parsed.
+// Declared string/enum fields are strings; other declared types are JSON;
+// undeclared parameters keep the kind of the value chief suggested.
+function paramKind(entry, name) {
+  const f = entry?.parameterSpec?.[name];
+  if (f) return f.type === 'string' || (f.enum && f.enum.length > 0) ? 'string' : 'json';
+  return state.dispatchUI?.paramKinds?.[name] || 'string';
+}
+
+function resetParamText(s) {
+  const ui = state.dispatchUI;
+  const entry = catalogEntry(selectedWorkflow(s));
+  ui.paramText = {};
+  ui.paramKinds = {};
+  for (const [k, v] of Object.entries(s.plan?.parameters || {})) {
+    ui.paramKinds[k] = typeof v === 'string' ? 'string' : 'json';
+    ui.paramText[k] = paramKind(entry, k) === 'string' && typeof v === 'string' ? v : JSON.stringify(v);
+  }
+}
+
+function paramNames(entry, s) {
+  const names = new Set();
+  (entry?.parameters || []).forEach((n) => names.add(n));
+  Object.keys(entry?.parameterSpec || {}).forEach((n) => names.add(n));
+  Object.keys(s.plan?.parameters || {}).forEach((n) => names.add(n));
+  Object.keys(state.dispatchUI?.paramText || {}).forEach((n) => names.add(n));
+  return [...names].sort();
+}
+
+// parseParams turns the editor's text cells into typed values. Returns
+// {params, errors}.
+function parseParams(entry) {
+  const ui = state.dispatchUI;
+  const params = {};
+  const errors = [];
+  for (const [k, text] of Object.entries(ui.paramText)) {
+    if (text === '' || text == null) continue;
+    if (paramKind(entry, k) === 'string') { params[k] = text; continue; }
+    try {
+      params[k] = JSON.parse(text);
+    } catch (_) {
+      if (entry?.parameterSpec?.[k]) errors.push(`parameter "${k}": not valid JSON`);
+      else params[k] = text; // undeclared shape: accept as a string
+    }
+  }
+  return { params, errors };
+}
+
+function renderSuggestion(s) {
+  const box = document.getElementById('detail-cloud');
+  if (!box) return;
+  const ui = state.dispatchUI;
+  const sug = s.suggestion || {};
+  const plan = s.plan || {};
+  const wf = selectedWorkflow(s);
+  const entry = catalogEntry(wf);
+  const isWorkflow = wf !== 'interactive-session';
+
+  // Workflow picker.
+  let entries = ui.catalog || [{ name: 'interactive-session', title: 'Interactive Claude session', builtin: true }];
+  if (!entries.find((e) => e.name === wf)) entries = [...entries, { name: wf, title: '(not in catalog)' }];
+  const wfOptions = entries.map((e) => {
+    const label = e.title ? `${e.title} — ${e.name}${e.version ? '@' + e.version : ''}` : e.name;
+    return `<option value="${escapeHtml(e.name)}" ${e.name === wf ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+  }).join('');
+  const help = entry ? [
+    entry.summary ? `<div>${escapeHtml(entry.summary)}</div>` : '',
+    entry.whenToUse ? `<div><em>When to use:</em> ${escapeHtml(entry.whenToUse)}</div>` : '',
+    entry.interactive && !entry.builtin ? `<div><em>Needs a human at some point (gates or an attended session).</em></div>` : '',
+  ].join('') : '';
+
+  box.innerHTML = `
+    <div class="cloud-head"><strong>Proposed dispatch</strong> → ${escapeHtml(s.endpoint)} · <code>${escapeHtml(s.branch)}</code></div>
+    <div class="dp-row"><label>Workflow</label>
+      <select id="dp-workflow" ${ui.busy ? 'disabled' : ''}>${wfOptions}</select></div>
+    <div class="dp-help">${help}</div>
+    ${ui.busy ? `<div class="empty">${escapeHtml(ui.busy)}</div>` : ''}
+    <div class="dp-section"><div class="dp-title">Environment</div>${envEditorHTML()}</div>
+    ${isWorkflow ? `<div class="dp-section"><div class="dp-title">Parameters</div>${paramsTableHTML(entry, s)}</div>` : ''}
+    ${sug.rationale ? `<div class="cloud-why">${escapeHtml(sug.rationale)}${sug.source ? ` [${escapeHtml(sug.source)}]` : ''}</div>` : ''}
+    <div id="dp-problems">${problemsHTML()}</div>
+    <div class="cloud-actions">
+      <button id="btn-cloud-confirm" class="primary">Confirm dispatch</button>
+      <button id="btn-cloud-interactive" title="Skip the workflow; run an interactive Claude session">Interactive instead</button>
+      <button id="btn-cloud-cancel">Cancel</button>
+    </div>`;
+  updateConfirmEnabled();
+
+  document.getElementById('dp-workflow').addEventListener('change', (e) => resuggest(s, e.target.value));
+  wireEnvEditor();
+  if (isWorkflow) wireParamsTable(entry, s);
+  document.getElementById('btn-cloud-confirm').addEventListener('click', () => confirmFromUI(s));
+  document.getElementById('btn-cloud-interactive').addEventListener('click', () =>
+    confirmCloudDispatch({ ...plan, mode: 'interactive-session', workflow: '', version: '', digest: '', parameters: null, env: ui.env, add_packs: null, bundle: '' }, ui.saveEnv));
+  document.getElementById('btn-cloud-cancel').addEventListener('click', () => {
+    state.pendingSuggestion = null;
+    state.dispatchUI = null;
+    renderCloudSection(s.task.id);
+  });
+}
+
+async function resuggest(s, workflow) {
+  const ui = state.dispatchUI;
+  ui.busy = 'refilling parameters for ' + workflow + '…';
+  renderSuggestion(s);
+  try {
+    const next = await SuggestDispatch(s.task.id, workflow);
+    if (state.dispatchUI !== ui) return;
+    state.pendingSuggestion = next;
+    if (!ui.envEdited) ui.env = cloneEnv(next.env);
+    ui.problems = next.suggestion?.problems || [];
+    resetParamText(next);
+    ui.busy = '';
+    renderSuggestion(next);
+  } catch (e) {
+    ui.busy = '';
+    ui.problems = [String(e.message || e)];
+    renderSuggestion(s);
+  }
+}
+
+function envEditorHTML() {
+  const ui = state.dispatchUI;
+  const env = ui.env;
+  const o = ui.options;
+  if (!o) {
+    return `
+      <div class="dp-row"><label>Base</label><input id="dp-base" type="text" value="${escapeHtml(env.base)}"/></div>
+      <div class="dp-row"><label>Bundle</label><input id="dp-bundle" type="text" value="${escapeHtml(env.bundle)}" placeholder="(none)"/></div>
+      <div class="dp-row"><label>Packs</label><input id="dp-packs" type="text" value="${escapeHtml(env.packs.join(', '))}"/></div>
+      <div class="dp-hint">Couldn't list the endpoint's recipe options; edit names directly.</div>
+      ${saveEnvHTML()}`;
+  }
+  const bases = [...(o.bases || [])];
+  if (env.base && !bases.find((b) => b.name === env.base)) bases.push({ name: env.base, description: '(not listed)' });
+  const bundles = [...(o.bundles || [])];
+  if (env.bundle && !bundles.find((b) => b.name === env.bundle)) bundles.push({ name: env.bundle, description: '(not listed)' });
+  const packs = [...(o.packs || [])];
+  for (const p of env.packs) if (!packs.find((x) => x.name === p)) packs.push({ name: p, description: '(not listed)' });
+  const bundle = bundles.find((b) => b.name === env.bundle);
+  const fromBundle = new Set(bundle?.packs || []);
+  return `
+    <div class="dp-row"><label>Base</label><select id="dp-base">
+      ${bases.map((b) => `<option value="${escapeHtml(b.name)}" ${b.name === env.base ? 'selected' : ''} title="${escapeHtml(b.description || '')}">${escapeHtml(b.name)}</option>`).join('')}
+    </select></div>
+    <div class="dp-row"><label>Bundle</label><select id="dp-bundle">
+      <option value="" ${!env.bundle ? 'selected' : ''}>(none)</option>
+      ${bundles.map((b) => `<option value="${escapeHtml(b.name)}" ${b.name === env.bundle ? 'selected' : ''} title="${escapeHtml(b.description || '')}">${escapeHtml(b.name)}</option>`).join('')}
+    </select></div>
+    ${bundle && bundle.packs?.length ? `<div class="dp-hint">bundle ${escapeHtml(bundle.name)} adds: ${escapeHtml(bundle.packs.join(', '))}${bundle.suggestedBase && bundle.suggestedBase !== env.base ? ` · suggests base ${escapeHtml(bundle.suggestedBase)}` : ''}</div>` : ''}
+    <div class="dp-packs">
+      ${packs.map((p) => {
+        const tip = [p.description, p.requires?.length ? 'requires ' + p.requires.join(', ') : ''].filter(Boolean).join(' · ');
+        return `<label class="dp-pack${fromBundle.has(p.name) ? ' via-bundle' : ''}" title="${escapeHtml(tip)}">
+          <input type="checkbox" value="${escapeHtml(p.name)}" ${env.packs.includes(p.name) ? 'checked' : ''}/> ${escapeHtml(p.name)}</label>`;
+      }).join('')}
+    </div>
+    ${saveEnvHTML()}`;
+}
+
+function saveEnvHTML() {
+  return `<label class="dp-save"><input id="dp-save-env" type="checkbox" ${state.dispatchUI.saveEnv ? 'checked' : ''}/> Save as project default (.chief/project.yaml cloud.recipe)</label>`;
+}
+
+function wireEnvEditor() {
+  const ui = state.dispatchUI;
+  const s = () => state.pendingSuggestion;
+  const changed = (rerender) => { ui.envEdited = true; if (rerender) renderSuggestion(s()); };
+  const base = document.getElementById('dp-base');
+  const bundle = document.getElementById('dp-bundle');
+  const packsText = document.getElementById('dp-packs');
+  base?.addEventListener('change', (e) => { ui.env.base = e.target.value.trim(); changed(false); });
+  bundle?.addEventListener('change', (e) => { ui.env.bundle = e.target.value.trim(); changed(!!ui.options); });
+  if (packsText && packsText.tagName === 'INPUT') {
+    packsText.addEventListener('change', (e) => {
+      ui.env.packs = e.target.value.split(',').map((x) => x.trim()).filter(Boolean);
+      changed(false);
+    });
+  }
+  document.querySelectorAll('.dp-packs input[type=checkbox]').forEach((cb) => cb.addEventListener('change', () => {
+    const name = cb.value;
+    ui.env.packs = cb.checked ? [...new Set([...ui.env.packs, name])] : ui.env.packs.filter((p) => p !== name);
+    changed(false);
+  }));
+  document.getElementById('dp-save-env')?.addEventListener('change', (e) => { ui.saveEnv = e.target.checked; });
+}
+
+function paramsTableHTML(entry, s) {
+  const ui = state.dispatchUI;
+  const names = paramNames(entry, s);
+  if (!names.length) return '<div class="dp-hint">This workflow declares no parameters.</div>';
+  const required = new Set(entry?.parameters || []);
+  for (const [n, f] of Object.entries(entry?.parameterSpec || {})) {
+    if (f.optional) required.delete(n); else required.add(n);
+  }
+  const rows = names.map((n) => {
+    const f = entry?.parameterSpec?.[n];
+    const hint = entry?.parameterHints?.[n] || f?.description || '';
+    const auto = n === entry?.workspaceParam || ui.paramText[n] === '${workspaceId}';
+    const type = f ? (f.enum?.length ? 'enum' : f.type) : '';
+    const val = ui.paramText[n] ?? '';
+    const isLong = paramKind(entry, n) === 'json' || val.length > 60 || val.includes('\n');
+    const input = f?.enum?.length
+      ? `<select data-param="${escapeHtml(n)}"><option value=""></option>${f.enum.map((v) => `<option ${v === val ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}</select>`
+      : isLong
+        ? `<textarea data-param="${escapeHtml(n)}" rows="${Math.min(6, Math.max(2, val.split('\n').length))}">${escapeHtml(val)}</textarea>`
+        : `<input type="text" data-param="${escapeHtml(n)}" value="${escapeHtml(val)}"/>`;
+    return `<tr>
+      <td class="dp-pname" title="${escapeHtml(hint)}">${escapeHtml(n)}${required.has(n) ? '<span class="dp-req">*</span>' : ''}</td>
+      <td class="dp-ptype">${escapeHtml(type)}</td>
+      <td>${input}${auto ? '<div class="dp-hint">filled in by chief once the workspace exists</div>' : ''}</td>
+    </tr>`;
+  }).join('');
+  return `<table class="dp-params"><tbody>${rows}</tbody></table>
+    <div class="dp-hint">Strings as-is; objects, arrays, numbers and booleans as JSON.</div>`;
+}
+
+let validateTimer = null;
+function wireParamsTable(entry, s) {
+  const ui = state.dispatchUI;
+  document.querySelectorAll('[data-param]').forEach((el) => {
+    const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(ev, () => {
+      ui.paramText[el.dataset.param] = el.value;
+      clearTimeout(validateTimer);
+      validateTimer = setTimeout(() => validateParamsUI(entry), 250);
+    });
+  });
+}
+
+async function validateParamsUI(entry) {
+  const ui = state.dispatchUI;
+  if (!ui) return;
+  const { params, errors } = parseParams(entry);
+  let problems = [...errors];
+  if (entry && !entry.builtin) {
+    try {
+      const res = await ValidateParams(entry.parameters || [], entry.parameterSpec || {}, params);
+      problems = problems.concat(res.problems || []);
+    } catch (e) {
+      problems.push(String(e.message || e));
+    }
+  }
+  if (state.dispatchUI !== ui) return;
+  ui.problems = problems;
+  const box = document.getElementById('dp-problems');
+  if (box) box.innerHTML = problemsHTML();
+  updateConfirmEnabled();
+}
+
+function problemsHTML() {
+  return (state.dispatchUI?.problems || []).map((p) => `<div class="cloud-error">${escapeHtml(p)}</div>`).join('');
+}
+
+function updateConfirmEnabled() {
+  const b = document.getElementById('btn-cloud-confirm');
+  if (b) b.disabled = !!(state.dispatchUI?.problems || []).length || !!state.dispatchUI?.busy;
+}
+
+async function confirmFromUI(s) {
+  const ui = state.dispatchUI;
+  const wf = selectedWorkflow(s);
+  const entry = catalogEntry(wf);
+  let plan = { ...s.plan, env: ui.env, add_packs: null, bundle: '' };
+  if (wf !== 'interactive-session') {
+    const { params, errors } = parseParams(entry);
+    if (errors.length) { ui.problems = errors; renderSuggestion(s); return; }
+    if (entry && !entry.builtin) {
+      const res = await ValidateParams(entry.parameters || [], entry.parameterSpec || {}, params);
+      if ((res.problems || []).length) { ui.problems = res.problems; renderSuggestion(s); return; }
+      plan.parameters = res.parameters || params;
+    } else {
+      plan.parameters = params;
+    }
+  }
+  if (!ui.env.base && !ui.env.packs.length && !ui.env.bundle) plan.env = null;
+  await confirmCloudDispatch(plan, ui.saveEnv && !!plan.env);
+}
+
+async function confirmCloudDispatch(plan, saveEnv = false) {
+  if (plan.env && !plan.env.base && !(plan.env.packs || []).length && !plan.env.bundle) plan = { ...plan, env: null };
+  try {
+    await StartDispatch(plan, !!(saveEnv && plan.env));
+    showToast(`dispatched ${plan.task_id} to the cloud${saveEnv && plan.env ? ' (environment saved as project default)' : ''}`);
+  } catch (e) {
+    showToast(`dispatch: ${String(e.message || e)}`, true);
+  }
+  state.pendingSuggestion = null;
+  state.dispatchUI = null;
+  await loadBoard();
+  renderBacklog();
+  renderCloudSection(plan.task_id);
+}
+
+async function renderCloudGates(taskId) {
+  const box = document.getElementById('cloud-gates');
+  if (!box) return;
+  try {
+    const resp = await ListGates();
+    const gates = (resp.gates || []).filter(g => g.task_id === taskId);
+    box.innerHTML = gates.map(g => `
+      <div class="cloud-gate">
+        <div>${escapeHtml(g.human_task.question || 'approval needed')}</div>
+        <button class="primary" data-gate="${escapeHtml(g.human_task.id)}" data-decision="approve">Approve</button>
+        <button class="danger" data-gate="${escapeHtml(g.human_task.id)}" data-decision="reject">Reject</button>
+      </div>`).join('');
+    box.querySelectorAll('button[data-gate]').forEach(b => b.addEventListener('click', async () => {
+      try {
+        await RespondGate(b.dataset.gate, b.dataset.decision, '');
+        showToast(`${b.dataset.decision}d`);
+        box.innerHTML = '';
+      } catch (e) {
+        showToast(`gate: ${String(e.message || e)}`, true);
+      }
+    }));
+  } catch (e) {
+    box.innerHTML = '';
+  }
 }

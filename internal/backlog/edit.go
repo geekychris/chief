@@ -17,6 +17,11 @@ type UpdateTaskInput struct {
 	RequiredResources []string
 	Due               string
 	Body              *string // nil = don't touch body; *"" = clear; *"..." = replace
+	// Env / Workflow: nil = keep the task's existing [env:]/[workflow:]
+	// tags (so callers that predate cloud dispatch never drop them);
+	// *"" = remove; *"x" = set.
+	Env      *string
+	Workflow *string
 }
 
 // UpdateTask rewrites the checkbox line for the task with in.ID, using the
@@ -61,6 +66,14 @@ func UpdateTask(content string, tasks []Task, in UpdateTaskInput) (string, error
 	}
 	checkboxChar := m[2]
 
+	if in.Env == nil {
+		e := target.Env
+		in.Env = &e
+	}
+	if in.Workflow == nil {
+		w := target.Workflow
+		in.Workflow = &w
+	}
 	newBlock := renderUpdatedBlock(in, checkboxChar, target.Body, lines[startIdx+1:endIdx+1])
 	newLines := strings.Split(newBlock, "\n")
 
@@ -124,6 +137,14 @@ func renderUpdatedBlock(in UpdateTaskInput, checkboxChar, oldBody string, existi
 	if in.Due != "" {
 		tags = append(tags, fmt.Sprintf("[due:%s]", in.Due))
 	}
+	var env, workflow string
+	if in.Env != nil {
+		env = *in.Env
+	}
+	if in.Workflow != nil {
+		workflow = *in.Workflow
+	}
+	tags = append(tags, cloudTags(env, workflow)...)
 	line := fmt.Sprintf("- [%s] {id:%s} %s", checkboxChar, in.ID, strings.TrimSpace(in.Title))
 	if len(tags) > 0 {
 		line += " " + strings.Join(tags, " ")
