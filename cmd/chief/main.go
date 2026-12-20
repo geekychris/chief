@@ -60,6 +60,11 @@ func main() {
 		bookmarkCmd(),
 		gotoCmd(),
 		termCmd(),
+		dispatchCmd(),
+		boardCmd(),
+		attachCmd(),
+		cloudCmd(),
+		gatesCmd(),
 	)
 
 	if err := root.Execute(); err != nil {

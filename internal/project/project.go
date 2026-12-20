@@ -50,7 +50,45 @@ type ProjectFile struct {
 	DependsOn []string `yaml:"depends_on,omitempty"`
 	// KillIdle (1b72) tunes the idle-Claude killer per project.
 	KillIdle KillIdleCfg `yaml:"kill_idle,omitempty"`
+	// Cloud configures dispatching this project's tickets to a cloud_stack
+	// workspace (one fresh workspace per ticket).
+	Cloud CloudCfg `yaml:"cloud,omitempty"`
 }
+
+// CloudCfg is the per-project cloud dispatch configuration.
+//
+//	cloud:
+//	  endpoint: home            # name from config.yaml cloudstack.endpoints
+//	  project_id: prj_01H…      # cloud_stack project the workspaces live in
+//	  repo_url: https://github.com/me/repo
+//	  base_branch: main         # optional, default main
+//	  default_workflow: interactive-session
+//	  recipe:
+//	    base: ubuntu-agent
+//	    packs: [claude-code, go, git-tools]
+//	    bundle: ""
+type CloudCfg struct {
+	Endpoint        string      `yaml:"endpoint,omitempty"`
+	ProjectID       string      `yaml:"project_id,omitempty"`
+	Recipe          CloudRecipe `yaml:"recipe,omitempty"`
+	DefaultWorkflow string      `yaml:"default_workflow,omitempty"`
+	RepoURL         string      `yaml:"repo_url,omitempty"`
+	BaseBranch      string      `yaml:"base_branch,omitempty"`
+	// Stack names the cloud_stack stack profile (react-plugin,
+	// spring-boot-postgres, go-service, …) the SDLC workflows specialise
+	// their steps with. Empty → "generic".
+	Stack string `yaml:"stack,omitempty"`
+}
+
+// CloudRecipe is the environment a ticket's workspace is composed from.
+type CloudRecipe struct {
+	Base   string   `yaml:"base,omitempty"`
+	Packs  []string `yaml:"packs,omitempty"`
+	Bundle string   `yaml:"bundle,omitempty"`
+}
+
+// IsZero reports whether no recipe has been configured yet.
+func (r CloudRecipe) IsZero() bool { return r.Base == "" && len(r.Packs) == 0 && r.Bundle == "" }
 
 // StuckCfg controls the stuck-task suggester per project.
 type StuckCfg struct {
@@ -950,6 +988,112 @@ func (m *Manager) writeSuppressed(path string, data []byte) error {
 		m.Watcher.SuppressNext(path, sha256Hex(data))
 	}
 	return os.WriteFile(path, data, 0o644)
+}
+
+// BacklogTask returns the parsed backlog.md entry for taskID — the store
+// row omits parser-only fields such as the [env:]/[workflow:] tags.
+func (m *Manager) BacklogTask(ctx context.Context, taskID string) (backlog.Task, error) {
+	t, err := m.Store.GetTask(ctx, taskID)
+	if err != nil {
+		return backlog.Task{}, err
+	}
+	proj, err := m.Store.GetProject(ctx, t.ProjectID)
+	if err != nil {
+		return backlog.Task{}, err
+	}
+	src := t.SourceFile
+	if src == "" {
+		src = "backlog.md"
+	}
+	content, err := readOrEmpty(filepath.Join(proj.Path, src))
+	if err != nil {
+		return backlog.Task{}, err
+	}
+	for _, bt := range backlog.ParseFile(content) {
+		if bt.ID == taskID {
+			return bt, nil
+		}
+	}
+	return backlog.Task{}, fmt.Errorf("task %s not found in %s", taskID, src)
+}
+
+// AppendTaskBodyLine appends one indented line to a backlog.md task's
+// body without re-rendering its checkbox line (idempotent). Used by cloud
+// dispatch to write back the PR link.
+func (m *Manager) AppendTaskBodyLine(ctx context.Context, taskID, line string) error {
+	t, err := m.Store.GetTask(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if t.SourceFile != "backlog.md" {
+		return fmt.Errorf("task %s lives in %s; only backlog.md items are editable", taskID, t.SourceFile)
+	}
+	proj, err := m.Store.GetProject(ctx, t.ProjectID)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(proj.Path, "backlog.md")
+	content, err := readOrEmpty(path)
+	if err != nil {
+		return err
+	}
+	out, err := backlog.AppendBodyLine(content, backlog.ParseFile(content), taskID, line)
+	if err != nil {
+		return err
+	}
+	if out == content {
+		return nil
+	}
+	m.snapshotBefore(proj.ID, "task.update")
+	if err := m.writeSuppressed(path, []byte(out)); err != nil {
+		return err
+	}
+	_, err = m.Rescan(ctx, proj.ID)
+	return err
+}
+
+// MarkTaskDone flips a backlog.md task's checkbox to [x] (stamping the
+// done date) and rescans, which runs the normal completedlog.md sweep.
+// No-op for tasks that are already done or not in backlog.md.
+func (m *Manager) MarkTaskDone(ctx context.Context, taskID string) error {
+	t, err := m.Store.GetTask(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if t.SourceFile != "backlog.md" || t.Status == store.TaskDone {
+		return nil
+	}
+	proj, err := m.Store.GetProject(ctx, t.ProjectID)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(proj.Path, "backlog.md")
+	content, err := readOrEmpty(path)
+	if err != nil {
+		return err
+	}
+	var target *backlog.Task
+	tasks := backlog.ParseFile(content)
+	for i := range tasks {
+		if tasks[i].ID == taskID {
+			target = &tasks[i]
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("task %s not found in backlog.md", taskID)
+	}
+	edit, err := backlog.MarkDone(target.RawLine, time.Now().Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	edit.LineNum = target.LineNum
+	m.snapshotBefore(proj.ID, "task.update")
+	if err := m.writeSuppressed(path, []byte(backlog.Rewrite(content, []backlog.LineEdit{edit}))); err != nil {
+		return err
+	}
+	_, err = m.Rescan(ctx, proj.ID)
+	return err
 }
 
 func toStoreTask(t backlog.Task, projectID, sourceFile string) store.Task {

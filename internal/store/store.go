@@ -27,7 +27,7 @@ var schemaSQL string
 
 // currentSchemaVersion is the PRAGMA user_version we expect after migrations.
 // Bump this and add a branch in migrate() when the schema changes.
-const currentSchemaVersion = 5
+const currentSchemaVersion = 6
 
 // Store wraps *sql.DB and provides typed DAO methods.
 type Store struct {
@@ -187,6 +187,19 @@ CREATE TABLE IF NOT EXISTS project_time_samples (
 		}
 		if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS time_samples_project_ts ON project_time_samples(project_id, ts)`); err != nil {
 			return fmt.Errorf("apply v5 (time index): %w", err)
+		}
+	}
+
+	// v5 → v6: cloud dispatches. One row per ticket dispatched to a
+	// cloud_stack workspace; the poller keeps stage/lights current. No FK
+	// to tasks: the task row is deleted/re-sourced when the completion
+	// sweep moves it to completedlog.md, and the dispatch must outlive that.
+	if v < 6 {
+		if _, err := tx.ExecContext(ctx, dispatchesDDL); err != nil {
+			return fmt.Errorf("apply v6 (dispatches): %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS dispatches_stage ON dispatches(stage, updated_at)`); err != nil {
+			return fmt.Errorf("apply v6 (dispatches index): %w", err)
 		}
 	}
 

@@ -15,6 +15,8 @@ type NewTaskInput struct {
 	Due               string   // empty = omit tag
 	Category          string   // "" = append at end of file (or under "## Backlog" if present)
 	Body              string   // "" = no body; otherwise wrapped as indented sub-bullets
+	Env               string   // "" = omit; else rendered as [env:...]
+	Workflow          string   // "" = omit; else rendered as [workflow:...]
 }
 
 // AppendToFile inserts a new task into the given markdown content, respecting
@@ -164,6 +166,7 @@ func renderTaskBlock(in NewTaskInput) string {
 	if in.Due != "" {
 		tags = append(tags, fmt.Sprintf("[due:%s]", in.Due))
 	}
+	tags = append(tags, cloudTags(in.Env, in.Workflow)...)
 	line := fmt.Sprintf("- [ ] {id:%s} %s", in.ID, strings.TrimSpace(in.Title))
 	if len(tags) > 0 {
 		line += " " + strings.Join(tags, " ")
@@ -178,6 +181,65 @@ func renderTaskBlock(in NewTaskInput) string {
 		bodyLines[i] = "  " + bl
 	}
 	return line + "\n" + strings.Join(bodyLines, "\n")
+}
+
+// cloudTags renders the cloud-dispatch tags in their canonical order.
+func cloudTags(env, workflow string) []string {
+	var tags []string
+	if strings.TrimSpace(env) != "" {
+		tags = append(tags, fmt.Sprintf("[env:%s]", strings.TrimSpace(env)))
+	}
+	if strings.TrimSpace(workflow) != "" {
+		tags = append(tags, fmt.Sprintf("[workflow:%s]", strings.TrimSpace(workflow)))
+	}
+	return tags
+}
+
+// AppendBodyLine adds one indented line to the end of task id's body,
+// leaving the checkbox line and every existing body line byte-for-byte
+// intact (unlike UpdateTask, which re-renders the checkbox line). Used to
+// write back cloud artifacts such as the PR link. Idempotent: if the
+// exact line is already in the body, content is returned unchanged.
+func AppendBodyLine(content string, tasks []Task, id, line string) (string, error) {
+	var target *Task
+	for i := range tasks {
+		if tasks[i].ID == id {
+			target = &tasks[i]
+			break
+		}
+	}
+	if target == nil {
+		return "", fmt.Errorf("AppendBodyLine: task %s not found", id)
+	}
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return content, nil
+	}
+	for _, bl := range strings.Split(target.Body, "\n") {
+		if strings.TrimSpace(bl) == line {
+			return content, nil
+		}
+	}
+	sep := "\n"
+	if strings.Contains(content, "\r\n") {
+		sep = "\r\n"
+	}
+	hadTrailingNewline := len(content) > 0 && content[len(content)-1] == '\n'
+	lines := strings.Split(strings.TrimRight(content, "\r\n"), sep)
+	start := target.LineNum - 1
+	if start < 0 || start >= len(lines) {
+		return "", fmt.Errorf("AppendBodyLine: task %s LineNum out of range", id)
+	}
+	end := blockEnd(lines, start)
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:end+1]...)
+	out = append(out, "  "+line)
+	out = append(out, lines[end+1:]...)
+	joined := strings.Join(out, sep)
+	if hadTrailingNewline {
+		joined += sep
+	}
+	return joined, nil
 }
 
 // HasTaskID reports whether markdown content already contains a checkbox line

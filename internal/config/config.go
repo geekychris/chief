@@ -34,6 +34,55 @@ type Config struct {
 	// Bookmarks (8e23) maps 1..9 → project ref for `chief goto` and
 	// Chief.app's ⌘1..⌘9 hotkeys.
 	Bookmarks BookmarksConfig `yaml:"bookmarks,omitempty"`
+	// CloudStack lists the cloud_stack control planes chief can dispatch
+	// tickets to. Tokens are NOT meant to live here — see
+	// internal/cloudstack.ResolveToken (env → macOS Keychain → this file).
+	CloudStack CloudStackConfig `yaml:"cloudstack,omitempty"`
+}
+
+// CloudStackConfig is the cloud dispatch side of chief config.
+type CloudStackConfig struct {
+	// Default names the endpoint used when a project's .chief/project.yaml
+	// has no cloud.endpoint and none is passed on the command line.
+	Default   string               `yaml:"default,omitempty"`
+	Endpoints []CloudStackEndpoint `yaml:"endpoints,omitempty"`
+	// PollSeconds is how often chiefd's dispatch poller refreshes the
+	// status lights of in-flight cloud dispatches. 0 → 20s.
+	PollSeconds int `yaml:"poll_seconds,omitempty"`
+	// ClaudeBin overrides the claude CLI used for workflow suggestion and
+	// recipe proposals (default "claude" on PATH).
+	ClaudeBin string `yaml:"claude_bin,omitempty"`
+}
+
+// CloudStackEndpoint is one named cloud_stack API base URL.
+type CloudStackEndpoint struct {
+	Name string `yaml:"name"`
+	// URL is the API base, e.g. "https://cloud.example.com" (no /v1).
+	URL string `yaml:"url"`
+	// Token is a last-resort plaintext fallback. Prefer the Keychain item
+	// (service "chief-cloudstack", account <name>) or the env var
+	// CHIEF_CLOUDSTACK_TOKEN_<NAME>.
+	Token string `yaml:"token,omitempty"`
+}
+
+// Endpoint looks up a named endpoint. Empty name → Default (or the only
+// configured endpoint when exactly one exists).
+func (c CloudStackConfig) Endpoint(name string) (CloudStackEndpoint, error) {
+	if name == "" {
+		name = c.Default
+	}
+	if name == "" && len(c.Endpoints) == 1 {
+		return c.Endpoints[0], nil
+	}
+	if name == "" {
+		return CloudStackEndpoint{}, errors.New("no cloud_stack endpoint named and no cloudstack.default configured")
+	}
+	for _, e := range c.Endpoints {
+		if e.Name == name {
+			return e, nil
+		}
+	}
+	return CloudStackEndpoint{}, fmt.Errorf("cloud_stack endpoint %q not configured (add it under cloudstack.endpoints in config.yaml)", name)
 }
 
 // MessagingConfig is the plugin + routing configuration for outbound

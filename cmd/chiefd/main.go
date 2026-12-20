@@ -409,8 +409,22 @@ func run() error {
 		briefing.Run(ctx)
 	}()
 
+	// Cloud dispatch: tickets run in cloud_stack workspaces. The poller
+	// refreshes in-flight dispatches' status lights (workspace, session,
+	// workflow run, PR) and closes them out when the PR merges.
+	cloud := newCloudDeps(st, mgr, cfg, cmuxClient, att)
+	cloudDone := make(chan struct{})
+	go func() {
+		defer close(cloudDone)
+		if len(cfg.CloudStack.Endpoints) == 0 {
+			<-ctx.Done()
+			return
+		}
+		cloud.runner.Run(ctx, cloud.pollInterval())
+	}()
+
 	srv := ipc.NewServer()
-	registerMethods(srv, st, mgr, watcher, att, cfg, digest, lint, briefing, cmuxClient, triage, estimator)
+	registerMethods(srv, st, mgr, watcher, att, cfg, digest, lint, briefing, cmuxClient, triage, estimator, cloud)
 
 	slog.Info("chiefd started", "socket", sockPath, "version", Version, "pid", os.Getpid())
 
@@ -453,6 +467,7 @@ func run() error {
 	<-dedupDone
 	<-timeTrackerDone
 	<-killIdleDone
+	<-cloudDone
 	for _, done := range inboundDones {
 		<-done
 	}
@@ -505,7 +520,7 @@ func setupLogger() (*slog.Logger, func(), error) {
 
 // registerMethods wires the per-milestone method surface. Handlers close over
 // the store/manager/watcher via method-level factories to avoid globals.
-func registerMethods(s *ipc.Server, st *store.Store, mgr *project.Manager, w *fswatch.Watcher, att *attention.Manager, cfg config.Config, digest *orchestrator.DigestSweeper, lint *orchestrator.LintSweeper, briefing *orchestrator.MorningBriefer, cmuxClient *cmux.Client, triage *orchestrator.Triager, estimator *orchestrator.Estimator) {
+func registerMethods(s *ipc.Server, st *store.Store, mgr *project.Manager, w *fswatch.Watcher, att *attention.Manager, cfg config.Config, digest *orchestrator.DigestSweeper, lint *orchestrator.LintSweeper, briefing *orchestrator.MorningBriefer, cmuxClient *cmux.Client, triage *orchestrator.Triager, estimator *orchestrator.Estimator, cloud *cloudDeps) {
 	s.Register("ping", handlePing)
 	s.Register("project.add", handleProjectAdd(st, mgr, w))
 	s.Register("project.list", handleProjectList(st))
@@ -538,7 +553,7 @@ func registerMethods(s *ipc.Server, st *store.Store, mgr *project.Manager, w *fs
 	s.Register("cmux.list", handleCmuxList(cmuxClient))
 	s.Register("cmux.candidates", handleCmuxCandidates(cmuxClient, mgr))
 	s.Register("cmux.bind", handleCmuxBind(mgr))
-	s.Register("task.send", handleTaskSend(cmuxClient, mgr, st))
+	s.Register("task.send", handleTaskSend(cmuxClient, mgr, st, cloud))
 	s.Register("task.send_batch", handleTaskSendBatch(cmuxClient, mgr, st))
 	s.Register("project.sessions", handleProjectSessions(mgr))
 	s.Register("analyzer.install", handleAnalyzerInstall())
@@ -578,6 +593,12 @@ func registerMethods(s *ipc.Server, st *store.Store, mgr *project.Manager, w *fs
 	s.Register("next.approve", handleNextApprove(cmuxClient, mgr, st, att))
 	s.Register("next.skip", handleNextSkip(mgr, st, att))
 	s.Register("next.snooze", handleNextSnooze(st, att))
+
+	// Cloud dispatch (cloud_stack): suggest/start/list/cancel, attach
+	// session resolution, cmux open, gates.
+	if cloud != nil {
+		cloud.register(s)
+	}
 }
 
 // ---------- flag / next handlers ----------
@@ -1760,7 +1781,7 @@ func handleCmuxBind(mgr *project.Manager) ipc.Handler {
 	}
 }
 
-func handleTaskSend(cc *cmux.Client, mgr *project.Manager, st *store.Store) ipc.Handler {
+func handleTaskSend(cc *cmux.Client, mgr *project.Manager, st *store.Store, cloud *cloudDeps) ipc.Handler {
 	return func(_ ipc.HandlerContext, raw json.RawMessage) (any, error) {
 		var req methods.TaskSendRequest
 		if err := json.Unmarshal(raw, &req); err != nil {
@@ -1773,6 +1794,18 @@ func handleTaskSend(cc *cmux.Client, mgr *project.Manager, st *store.Store) ipc.
 		t, err := st.GetTask(ctx, req.TaskID)
 		if err != nil {
 			return nil, err
+		}
+
+		// Cloud-dispatched tasks: the prompt goes to the workspace's
+		// Claude session (POST /v1/sessions/{id}/input) unless the caller
+		// explicitly targets a local surface.
+		if cloud != nil && req.SurfaceOverride == "" {
+			if resp, handled, err := cloud.sendToCloud(ctx, t, req.ExtraInstruction); handled {
+				if err != nil {
+					return nil, err
+				}
+				return resp, nil
+			}
 		}
 
 		// Resolve target surface: explicit override first, then persisted binding.

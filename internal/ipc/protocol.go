@@ -19,9 +19,18 @@ import (
 	"sync/atomic"
 )
 
+// chiefHomeEnv, when set, relocates the socket, data and log directories
+// under one root — so a second, isolated chiefd (a test instance) can run
+// beside the launchd one without sharing its database or socket.
+const chiefHomeEnv = "CHIEF_HOME"
+
 // SocketPath returns the chief.sock path under
-// ~/Library/Application Support/Chief/.  It does not create the directory.
+// ~/Library/Application Support/Chief/ (or $CHIEF_HOME). It does not create
+// the directory.
 func SocketPath() (string, error) {
+	if root := os.Getenv(chiefHomeEnv); root != "" {
+		return filepath.Join(root, "chief.sock"), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -31,6 +40,9 @@ func SocketPath() (string, error) {
 
 // DataDir returns ~/Library/Application Support/Chief/, creating it if missing.
 func DataDir() (string, error) {
+	if root := os.Getenv(chiefHomeEnv); root != "" {
+		return root, os.MkdirAll(root, 0o700)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -44,6 +56,10 @@ func DataDir() (string, error) {
 
 // LogDir returns ~/Library/Logs/Chief/, creating it if missing.
 func LogDir() (string, error) {
+	if root := os.Getenv(chiefHomeEnv); root != "" {
+		dir := filepath.Join(root, "logs")
+		return dir, os.MkdirAll(dir, 0o755)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err

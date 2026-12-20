@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/geekychris/chief/internal/claudetrace"
+	"github.com/geekychris/chief/internal/cloudstack"
+	"github.com/geekychris/chief/internal/dispatch"
 	"github.com/geekychris/chief/internal/ipc"
 	"github.com/geekychris/chief/internal/methods"
 )
@@ -29,6 +31,9 @@ func analyzerStatus() (bool, string) { return claudetrace.AnalyzerInstalled() }
 // bindings under `window.go.main.App.<method>`.
 type App struct {
 	ctx context.Context
+	// proxy relays embedded-console WebSockets to cloud_stack so the
+	// endpoint token never reaches the webview (see ConsoleConnect).
+	proxy cloudstack.AttachProxy
 }
 
 // NewApp constructs the backend struct. Called once by main().
@@ -811,6 +816,212 @@ func (a *App) SnoozeNextTask(flagID, project string, minutes int) (methods.NextS
 		FlagID: flagID, Project: project, Minutes: minutes,
 	}, &resp); err != nil {
 		return methods.NextSnoozeResponse{}, err
+	}
+	return resp, nil
+}
+
+// ---------- cloud dispatch ----------
+
+// ListBoard returns every open ticket (local + cloud) with status lights
+// — the data behind `chief board`. The UI joins it onto backlog rows by
+// task id to draw the lights column.
+func (a *App) ListBoard(all bool) ([]methods.BoardRow, error) {
+	c, err := a.dial()
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	var resp methods.DispatchListResponse
+	if err := c.Call("dispatch.list", methods.DispatchListRequest{All: all}, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Rows, nil
+}
+
+// CloudOpen opens a NEW cmux surface attached to the ticket's cloud
+// Claude session (term=false) or a plain bash session (term=true).
+func (a *App) CloudOpen(taskID string, term bool) (methods.CloudOpenResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.CloudOpenResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.CloudOpenResponse
+	if err := c.Call("cloud.open", methods.CloudOpenRequest{TaskID: taskID, Term: term}, &resp); err != nil {
+		return methods.CloudOpenResponse{}, err
+	}
+	return resp, nil
+}
+
+// SuggestDispatch asks chiefd how to run the ticket in the cloud. Slow
+// (catalog fetch + claude -p) — the UI shows a spinner.
+func (a *App) SuggestDispatch(taskID, workflow string) (methods.DispatchSuggestResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.DispatchSuggestResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.DispatchSuggestResponse
+	if err := c.Call("dispatch.suggest", methods.DispatchSuggestRequest{TaskID: taskID, Workflow: workflow}, &resp); err != nil {
+		return methods.DispatchSuggestResponse{}, err
+	}
+	return resp, nil
+}
+
+// StartDispatch executes a confirmed plan (from SuggestDispatch). saveEnv
+// also writes plan.env to the project's cloud.recipe.
+func (a *App) StartDispatch(plan dispatch.Plan, saveEnv bool) (methods.DispatchStartResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.DispatchStartResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.DispatchStartResponse
+	if err := c.Call("dispatch.start", methods.DispatchStartRequest{Plan: plan, SaveEnv: saveEnv}, &resp); err != nil {
+		return methods.DispatchStartResponse{}, err
+	}
+	return resp, nil
+}
+
+// DispatchCatalog lists the workflows the ticket's endpoint offers (plus
+// the built-in interactive-session) for the proposal panel's picker.
+func (a *App) DispatchCatalog(taskID string) (methods.DispatchCatalogResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.DispatchCatalogResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.DispatchCatalogResponse
+	if err := c.Call("dispatch.catalog", methods.DispatchCatalogRequest{TaskID: taskID}, &resp); err != nil {
+		return methods.DispatchCatalogResponse{}, err
+	}
+	return resp, nil
+}
+
+// RecipeOptions lists base images, packs and bundles of the ticket's
+// endpoint for the proposal panel's environment editor.
+func (a *App) RecipeOptions(taskID string) (methods.CloudRecipeOptionsResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.CloudRecipeOptionsResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.CloudRecipeOptionsResponse
+	if err := c.Call("cloud.recipe_options", methods.CloudRecipeOptionsRequest{TaskID: taskID}, &resp); err != nil {
+		return methods.CloudRecipeOptionsResponse{}, err
+	}
+	return resp, nil
+}
+
+// ValidateParams checks run parameters against a workflow's declared
+// parameters/parameterSpec with the same validator dispatch.suggest uses.
+// Returns the problems (empty = valid) and the parameters with obvious
+// scalar coercions applied ("3" → 3 for a number field).
+func (a *App) ValidateParams(names []string, spec map[string]cloudstack.Field, params map[string]any) ParamCheck {
+	if params == nil {
+		params = map[string]any{}
+	}
+	p := cloudstack.ValidateParameters(names, spec, params)
+	if p == nil {
+		p = []string{}
+	}
+	return ParamCheck{Problems: p, Parameters: params}
+}
+
+// ParamCheck is ValidateParams' result.
+type ParamCheck struct {
+	Problems   []string       `json:"problems"`
+	Parameters map[string]any `json:"parameters"`
+}
+
+// ConsoleSessions lists every session of the ticket's workspace (Claude,
+// terminal, workflow node sessions) with their states.
+func (a *App) ConsoleSessions(taskID string) (methods.CloudSessionsResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.CloudSessionsResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.CloudSessionsResponse
+	if err := c.Call("cloud.sessions", methods.CloudSessionsRequest{TaskID: taskID}, &resp); err != nil {
+		return methods.CloudSessionsResponse{}, err
+	}
+	return resp, nil
+}
+
+// ConsoleTarget is what the embedded console connects to. WSURL is a
+// loopback relay (ws://127.0.0.1:<port>/attach/<ticket>) — the endpoint
+// token stays in Go.
+type ConsoleTarget struct {
+	WSURL     string `json:"wsURL"`
+	SessionID string `json:"session_id"`
+	Name      string `json:"name,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	State     string `json:"state,omitempty"`
+	Endpoint  string `json:"endpoint"`
+}
+
+// ConsoleConnect resolves the session for a ticket — sessionID when given,
+// else the plain terminal (term=true, created on first use) or the Claude
+// session — and returns a loopback WebSocket URL relaying to its PTY.
+//
+// Why a relay instead of handing the page the cloud_stack URL: the page
+// is served from wails:// (WKWebView). A direct ws:// to a non-loopback
+// host can be blocked as mixed content and would put the bearer token in
+// JS; ws://127.0.0.1 is a potentially-trustworthy origin WebKit allows,
+// and the relay authenticates upstream itself.
+func (a *App) ConsoleConnect(taskID, sessionID string, term bool) (ConsoleTarget, error) {
+	c, err := a.dial()
+	if err != nil {
+		return ConsoleTarget{}, err
+	}
+	defer c.Close()
+	var sess methods.CloudSessionResponse
+	if err := c.Call("cloud.session", methods.CloudSessionRequest{TaskID: taskID, Term: term, SessionID: sessionID}, &sess); err != nil {
+		return ConsoleTarget{}, err
+	}
+	var cred methods.CloudCredentialsResponse
+	if err := c.Call("cloud.credentials", methods.CloudCredentialsRequest{Endpoint: sess.Endpoint}, &cred); err != nil {
+		return ConsoleTarget{}, err
+	}
+	upstream, err := cloudstack.New(cred.Endpoint, cred.URL, cred.Token).AttachURL(sess.SessionID)
+	if err != nil {
+		return ConsoleTarget{}, err
+	}
+	local, err := a.proxy.Register(upstream, cred.Token)
+	if err != nil {
+		return ConsoleTarget{}, err
+	}
+	return ConsoleTarget{
+		WSURL: local, SessionID: sess.SessionID, Name: sess.Name, Kind: sess.Kind,
+		State: sess.State, Endpoint: sess.Endpoint,
+	}, nil
+}
+
+// ListGates returns open workflow human tasks for dispatched tickets.
+func (a *App) ListGates() (methods.GatesListResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.GatesListResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.GatesListResponse
+	if err := c.Call("gates.list", methods.GatesListRequest{}, &resp); err != nil {
+		return methods.GatesListResponse{}, err
+	}
+	return resp, nil
+}
+
+// RespondGate approves or rejects a workflow human task.
+func (a *App) RespondGate(id, decision, comment string) (methods.GatesRespondResponse, error) {
+	c, err := a.dial()
+	if err != nil {
+		return methods.GatesRespondResponse{}, err
+	}
+	defer c.Close()
+	var resp methods.GatesRespondResponse
+	if err := c.Call("gates.respond", methods.GatesRespondRequest{ID: id, Decision: decision, Comment: comment}, &resp); err != nil {
+		return methods.GatesRespondResponse{}, err
 	}
 	return resp, nil
 }
